@@ -1,0 +1,26 @@
+[project]
+name = "zelo-api"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "aiosqlite>=0.21.0",
+    "alembic>=1.16.5",
+    "asyncpg>=0.30.0",
+    "bcrypt==4.1.2",
+    "email-validator>=2.3.0",
+    "fastapi[all]>=0.118.0",
+    "httpx>=0.28.1",
+    "loguru>=0.7.3",
+    "psycopg2-binary>=2.9.10",
+    "pydantic-settings>=2.11.0",
+    "python-jose[cryptography]>=3.5.0",
+    "sqlalchemy[asyncio]>=2.0.43",
+]
+
+[tool.uv]
+dev-dependencies = [
+    "pytest>=8.4.2",
+    "ruff>=0.13.2",
+]
