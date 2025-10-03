@@ -195,6 +195,19 @@ class LinkNotFoundException(SalonAPIException):
             detail="Vínculo não encontrado"
         )
 
+class ServiceNotFoundException(SalonAPIException):
+    """
+    Serviço não encontrado no banco de dados.
+    
+    Usado em: Busca de serviços
+    Status: 404 NOT FOUND
+    """
+    def __init__(self):
+        super().__init__(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Serviço não encontrado"
+        )
+
 
 # ============================================
 # EXCEÇÕES DE CONFLITO (409)

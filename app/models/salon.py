@@ -8,12 +8,18 @@ Relacionamentos:
 - Um salão tem vários profissionais (1:N)
 """
 
-from sqlalchemy import Column, Integer, String, Boolean, DateTime
-from sqlalchemy.orm import relationship
+from __future__ import annotations  # Para permitir tipos auto-referenciados
+
+from typing import List, TYPE_CHECKING
+from sqlalchemy import Integer, String, Boolean, DateTime
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 from datetime import datetime, timezone
 
-from app.models.base import Base  # ← Importa Base centralizada
+from app.models.base import Base
+from app.models.service import Service  # ← Importa Base centralizada
 
+if TYPE_CHECKING:
+    from app.models.professional import Professional
 
 class Salon(Base):
     """
@@ -33,23 +39,31 @@ class Salon(Base):
     __tablename__ = 'salons'
     
     # Colunas
-    id = Column(Integer, primary_key=True, index=True)
-    name = Column(String(255), nullable=False)
-    address = Column(String(255), nullable=True)
-    phone = Column(String(20), nullable=False)
-    is_active = Column(Boolean, default=True)
-    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
-    updated_at = Column(
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    address: Mapped[str] = mapped_column(String(255), nullable=True)
+    phone: Mapped[str] = mapped_column(String(20), nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), 
         default=lambda: datetime.now(timezone.utc), 
         onupdate=lambda: datetime.now(timezone.utc)
     )
     
     # Relacionamentos
-    professionals = relationship(
+    professionals: Mapped[List[Professional]] = relationship(
         "Professional", 
         back_populates="salon",
         cascade="all, delete-orphan"  # Se deletar salão, deleta profissionais
+    )
+
+    services: Mapped[List[Service]] = relationship(
+        "Service",
+        back_populates="salon",
+        cascade="all, delete-orphan"
     )
     
     def __repr__(self):

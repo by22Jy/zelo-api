@@ -1,0 +1,158 @@
+# app/api/v1/endpoints/services.py
+
+from fastapi import APIRouter, Depends, status
+from sqlalchemy.orm import Session
+from typing import List
+
+from app.core.database import get_db
+from app.core.exceptions import InvalidOperationException
+from app.dependencies.auth import get_current_active_admin_or_owner, get_current_professional
+from app.models import Professional
+from app.schemas.professional_service import AssignServicesRequest
+from app.schemas.service import ServiceCreate, ServiceResponse, ServiceUpdate
+from app.services.service_service import ServiceService
+
+
+router = APIRouter(
+    prefix="/services",
+    tags=["Serviços"]
+)
+
+@router.post("/", response_model=ServiceResponse, status_code=status.HTTP_201_CREATED)
+def create_service(
+    data: ServiceCreate,
+    current_user: Professional = Depends(get_current_active_admin_or_owner),
+    db: Session = Depends(get_db)
+):
+    """
+    Cria novo serviço no salão.
+    
+    Apenas OWNER ou ADMIN podem criar serviços.
+    """
+    service = ServiceService.create_service(
+        db,
+        data,
+        current_user.salon_id
+    )
+    return service
+
+@router.get("/", response_model=List[ServiceResponse])
+def list_services(
+    include_inactive: bool = False,
+    current_professional: Professional = Depends(get_current_professional),
+    db: Session = Depends(get_db)
+):
+    """
+    Lista serviços do salão.
+    
+    Query params:
+    - include_inactive: Se True, inclui serviços inativos
+    """
+    services = ServiceService.get_services_by_salon(
+        db,
+        current_professional.salon_id,
+        include_inactive=include_inactive
+    )
+    return services
+
+@router.get("/{service_id}", response_model=ServiceResponse)
+def get_service(
+    service_id: int,
+    current_professional: Professional = Depends(get_current_professional),
+    db: Session = Depends(get_db)
+):
+    """Retorna dados de um serviço específico"""
+    service = ServiceService.get_service_by_id_or_fail(
+        db,
+        service_id,
+        current_professional.salon_id
+    )
+    return service
+
+
+@router.put("/{service_id}", response_model=ServiceResponse)
+def update_service(
+    service_id: int,
+    data: ServiceUpdate,
+    current_user: Professional = Depends(get_current_active_admin_or_owner),
+    db: Session = Depends(get_db)
+):
+    """
+    Atualiza um serviço.
+    
+    Apenas OWNER ou ADMIN podem atualizar serviços.
+    """
+    service = ServiceService.update_service(
+        db,
+        service_id,
+        current_user.salon_id,
+        data
+    )
+    return service
+
+
+@router.post("/{service_id}/deactivate", status_code=status.HTTP_204_NO_CONTENT)
+def deactivate_service(
+    service_id: int,
+    current_user: Professional = Depends(get_current_active_admin_or_owner),
+    db: Session = Depends(get_db)
+):
+    """
+    Desativa um serviço.
+    
+    Apenas OWNER ou ADMIN podem desativar serviços.
+    """
+    ServiceService.deactivate_service(db, service_id, current_user.salon_id)
+
+
+@router.post("/assign-to-professional/{professional_id}", response_model=List[ServiceResponse])
+def assign_services_to_professional(
+    professional_id: int,
+    data: AssignServicesRequest,
+    current_user: Professional = Depends(get_current_active_admin_or_owner),
+    db: Session = Depends(get_db)
+):
+    """
+    Atribui serviços a um profissional.
+    
+    Substitui lista atual de serviços do profissional.
+    Apenas OWNER ou ADMIN podem fazer isso.
+    """
+    services = ServiceService.assign_services_to_professional(
+        db,
+        professional_id,
+        data.service_ids,
+        current_user.salon_id
+    )
+    return services
+
+
+@router.get("/by-professional/{professional_id}", response_model=List[ServiceResponse])
+def get_services_by_professional(
+    professional_id: int,
+    current_professional: Professional = Depends(get_current_professional),
+    db: Session = Depends(get_db)
+):
+    """
+    Lista serviços que um profissional pode prestar.
+    
+    Valida que o profissional consultado pertence ao mesmo salão.
+    """
+    # 1. Buscar o profissional alvo
+    from app.services.professional_service import ProfessionalService
+    
+    target_professional = ProfessionalService.get_professional_by_id_or_fail(
+        db, 
+        professional_id
+    )
+    
+    # 2. VALIDAÇÃO DE SEGURANÇA: Verificar se é do mesmo salão
+    if target_professional.salon_id != current_professional.salon_id:
+        raise InvalidOperationException(
+            "Não é possível consultar profissionais de outros salões"
+        )
+    
+    # 3. Buscar serviços
+    services = ServiceService.get_services_by_professional(db, professional_id)
+    
+    return services

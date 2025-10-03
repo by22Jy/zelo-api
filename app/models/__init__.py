@@ -11,5 +11,14 @@ Uso:
 from app.models.base import Base
 from app.models.salon import Salon
 from app.models.professional import Professional, ProfessionalRole
+from app.models.service import Service
+from app.models.professional_service import ProfessionalService
 
-__all__ = ["Base", "Salon", "Professional", "ProfessionalRole"]
+__all__ = [
+    "Base", 
+    "Salon", 
+    "Professional", 
+    "ProfessionalRole",
+    "Service",
+    "ProfessionalService",    
+]
