@@ -117,7 +117,7 @@ class ProfessionalService:
         )
         
         if not include_inactive:
-            query = query.filter(Professional.is_active == True)
+            query = query.filter(Professional.is_active)
         
         return query.all()
 
