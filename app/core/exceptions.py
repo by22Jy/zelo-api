@@ -275,3 +275,74 @@ class InvalidOperationException(SalonAPIException):
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=message
         )
+
+# ============================================
+# EXCEÇÕES DE WORK SCHEDULE
+# ============================================
+
+class WorkScheduleNotFoundException(BaseException):
+    """
+    Exceção lançada quando um horário de trabalho não é encontrado.
+    
+    Usage:
+        raise WorkScheduleNotFoundException()
+        raise WorkScheduleNotFoundException("Horário não encontrado para segunda-feira")
+    """
+    def __init__(self, message: str = "Horário de trabalho não encontrado"):
+        self.message = message
+        self.status_code = 404
+        self.error_code = "WORK_SCHEDULE_NOT_FOUND"
+        super().__init__(self.message)
+
+
+class DuplicateScheduleException(BaseException):
+    """
+    Exceção lançada quando tenta criar horário duplicado para o mesmo dia.
+    
+    Usage:
+        raise DuplicateScheduleException()
+        raise DuplicateScheduleException("Já existe horário para segunda-feira")
+    """
+    def __init__(self, message: str = "Já existe um horário cadastrado para este dia da semana"):
+        self.message = message
+        self.status_code = 409  # Conflict
+        self.error_code = "DUPLICATE_SCHEDULE"
+        super().__init__(self.message)
+
+
+class InvalidScheduleTimeException(BaseException):
+    """
+    Exceção lançada quando os horários do schedule são inválidos.
+    
+    Exemplos:
+    - Horário de fim antes do início
+    - Intervalo fora do expediente
+    - Intervalo de fim antes do início
+    
+    Usage:
+        raise InvalidScheduleTimeException()
+        raise InvalidScheduleTimeException("Horário de fim deve ser posterior ao início")
+    """
+    def __init__(self, message: str = "Horários inválidos no agendamento"):
+        self.message = message
+        self.status_code = 400  # Bad Request
+        self.error_code = "INVALID_SCHEDULE_TIME"
+        super().__init__(self.message)
+
+
+class ScheduleConflictException(BaseException):
+    """
+    Exceção lançada quando há conflito de horários.
+    
+    Útil para quando implementar agendamentos de clientes
+    e verificar se há conflito com horários já marcados.
+    
+    Usage:
+        raise ScheduleConflictException()
+        raise ScheduleConflictException("Já existe agendamento neste horário")
+    """
+    def __init__(self, message: str = "Conflito de horários detectado"):
+        self.message = message
+        self.status_code = 409  # Conflict
+        self.error_code = "SCHEDULE_CONFLICT"
+        super().__init__(self.message)
