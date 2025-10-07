@@ -13,6 +13,7 @@ from app.models.salon import Salon
 from app.models.professional import Professional, ProfessionalRole
 from app.models.service import Service
 from app.models.professional_service import ProfessionalService
+from app.models.work_schedule import WorkSchedule
 
 __all__ = [
     "Base", 
@@ -20,5 +21,6 @@ __all__ = [
     "Professional", 
     "ProfessionalRole",
     "Service",
-    "ProfessionalService",    
+    "ProfessionalService",
+    "WorkSchedule"
 ]
