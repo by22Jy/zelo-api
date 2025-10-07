@@ -27,6 +27,7 @@ from app.models.base import Base
 # Importação condicional: apenas para type checking, não em runtime
 if TYPE_CHECKING:
     from app.models.professional_service import ProfessionalService
+    from app.models.work_schedule import WorkSchedule
     from app.models.salon import Salon
 
 
@@ -92,6 +93,12 @@ class Professional(Base):
 
     professional_services: Mapped[List[ProfessionalService]] = relationship(
         "ProfessionalService",
+        back_populates="professional",
+        cascade="all, delete-orphan"
+    )    
+
+    work_schedules: Mapped[list[WorkSchedule]] = relationship(
+        "WorkSchedule",
         back_populates="professional",
         cascade="all, delete-orphan"
     )    
