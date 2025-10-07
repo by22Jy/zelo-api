@@ -8,14 +8,12 @@ Contém toda a lógica de negócio relacionada a salões.
 """
 
 from sqlalchemy.orm import Session
-from sqlalchemy.exc import IntegrityError
-from typing import Optional, List
+from typing import Optional
 
 from app.models import Salon
 from app.schemas.salon import SalonCreate, SalonUpdate
 from app.core.exceptions import (
-    SalonNotFoundException,
-    InvalidOperationException
+    SalonNotFoundException
 )
 
 
