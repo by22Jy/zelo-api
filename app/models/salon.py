@@ -10,16 +10,17 @@ Relacionamentos:
 
 from __future__ import annotations  # Para permitir tipos auto-referenciados
 
-from typing import List, TYPE_CHECKING
+from typing import TYPE_CHECKING
 from sqlalchemy import Integer, String, Boolean, DateTime
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from datetime import datetime, timezone
 
 from app.models.base import Base
-from app.models.service import Service  # ← Importa Base centralizada
+from app.models.service import Service
 
 if TYPE_CHECKING:
     from app.models.professional import Professional
+    from app.models.customer import Customer
 
 class Salon(Base):
     """
@@ -54,16 +55,21 @@ class Salon(Base):
     )
     
     # Relacionamentos
-    professionals: Mapped[List[Professional]] = relationship(
+    professionals: Mapped[list[Professional]] = relationship(
         "Professional", 
         back_populates="salon",
         cascade="all, delete-orphan"  # Se deletar salão, deleta profissionais
     )
 
-    services: Mapped[List[Service]] = relationship(
+    services: Mapped[list[Service]] = relationship(
         "Service",
         back_populates="salon",
         cascade="all, delete-orphan"
+    )
+
+    customers: Mapped[list[Customer]] = relationship(
+        "Customer",
+        back_populates="salon"
     )
     
     def __repr__(self):

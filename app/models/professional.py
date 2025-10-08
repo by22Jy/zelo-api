@@ -15,7 +15,7 @@ Relacionamentos:
 
 from __future__ import annotations  # Para permitir tipos auto-referenciados
 
-from typing import TYPE_CHECKING, List
+from typing import TYPE_CHECKING
 from sqlalchemy import Integer, String, Boolean, DateTime, ForeignKey, UniqueConstraint
 from sqlalchemy import Enum as SQLEnum  # ← Alias para evitar confusão
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -26,9 +26,10 @@ from app.models.base import Base
 
 # Importação condicional: apenas para type checking, não em runtime
 if TYPE_CHECKING:
+    from app.models.salon import Salon
+    from app.models.customer import Customer
     from app.models.professional_service import ProfessionalService
     from app.models.work_schedule import WorkSchedule
-    from app.models.salon import Salon
 
 
 class ProfessionalRole(str, enum.Enum):
@@ -91,11 +92,16 @@ class Professional(Base):
     # Relacionamentos
     salon: Mapped[Salon] = relationship("Salon", back_populates="professionals")
 
-    professional_services: Mapped[List[ProfessionalService]] = relationship(
+    professional_services: Mapped[list[ProfessionalService]] = relationship(
         "ProfessionalService",
         back_populates="professional",
         cascade="all, delete-orphan"
     )    
+
+    created_customers: Mapped[list[Customer]] = relationship(
+        "Customer",
+        back_populates="created_by_professional"
+    )
 
     work_schedules: Mapped[list[WorkSchedule]] = relationship(
         "WorkSchedule",
