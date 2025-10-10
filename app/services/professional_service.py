@@ -7,6 +7,7 @@ Service para operações de Profissional.
 Contém toda a lógica de negócio relacionada a profissionais.
 """
 
+from psycopg2 import IntegrityError
 from sqlalchemy.orm import Session
 from typing import Optional, List
 
@@ -55,24 +56,28 @@ class ProfessionalService:
         if existing:
             raise DuplicateLinkException()
         
-        # Hash da senha
-        password_hash = hash_password(data.password)
-        
-        # Criar profissional
-        professional = Professional(
-            email=data.email,
-            name=data.name,
-            password_hash=password_hash,
-            role=data.role,
-            salon_id=salon_id,
-            is_active=True
-        )
-        
-        db.add(professional)
-        db.commit()
-        db.refresh(professional)
-        
-        return professional
+        try:
+            # Hash da senha
+            password_hash = hash_password(data.password)
+            
+            # Criar profissional
+            professional = Professional(
+                email=data.email,
+                name=data.name,
+                password_hash=password_hash,
+                role=data.role,
+                salon_id=salon_id,
+                is_active=True
+            )
+            
+            db.add(professional)
+            db.commit()
+            db.refresh(professional)
+            
+            return professional
+        except IntegrityError:
+            db.rollback()
+            raise DuplicateLinkException()
 
     @staticmethod
     def get_professional_by_id(
