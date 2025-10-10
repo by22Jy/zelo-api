@@ -71,14 +71,10 @@ class SalonSimple(BaseModel):
 class SalonWithProfessionals(SalonResponse):
     """
     Schema de Salão com lista de profissionais.
-    
+
     Usado quando queremos ver todos os profissionais de um salão.
     Usa ProfessionalSimple para evitar carregar dados demais.
     """
-    professionals: list["ProfessionalSimple"] = []  # Forward reference
-    
+    professionals: list[ProfessionalSimple] = []
+
     model_config = ConfigDict(from_attributes=True)
-
-
-# Resolver forward reference (importar no final)
-SalonWithProfessionals.model_rebuild()
