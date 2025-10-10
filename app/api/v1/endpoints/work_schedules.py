@@ -27,7 +27,7 @@ from app.core.exceptions import (
 )
 
 
-router = APIRouter(prefix="/work-schedules", tags=["Work Schedules"])
+router = APIRouter(prefix="/work-schedules", tags=["Horários de Trabalho"])
 
 
 # ========== CRIAR HORÁRIOS ==========
