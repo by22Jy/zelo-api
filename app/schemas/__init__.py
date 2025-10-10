@@ -25,6 +25,15 @@ from app.schemas.professional import (
     ProfessionalChangePassword
 )
 
+from app.schemas.customer import (
+    CustomerBase,
+    CustomerCreate,
+    CustomerUpdate,
+    CustomerResponse,
+    CustomerSimple,
+    CustomerWithRelationships
+)
+
 from app.schemas.auth import (
     RegisterRequest,
     RegisterResponse,
@@ -47,8 +56,16 @@ __all__ = [
     "ProfessionalBase", "ProfessionalCreate", "ProfessionalUpdate",
     "ProfessionalResponse", "ProfessionalSimple", "ProfessionalWithSalon",
     "ProfessionalChangePassword",
+    # Customer
+    "CustomerBase", "CustomerCreate", "CustomerUpdate",
+    "CustomerResponse", "CustomerSimple", "CustomerWithRelationships",
     # Auth
     "RegisterRequest", "RegisterResponse", "LoginRequest", "LoginResponse",
     "MultipleSalonsResponse", "SelectSalonRequest", "TokenResponse",
     "TokenData", "RefreshTokenRequest", "ForgotPasswordRequest", "ResetPasswordRequest"
 ]
+
+# Resolver forward references após todas as importações
+ProfessionalWithSalon.model_rebuild()
+SalonWithProfessionals.model_rebuild()
+CustomerWithRelationships.model_rebuild()
