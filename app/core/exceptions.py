@@ -346,3 +346,21 @@ class ScheduleConflictException(BaseException):
         self.status_code = 409  # Conflict
         self.error_code = "SCHEDULE_CONFLICT"
         super().__init__(self.message)
+
+
+# ============================================
+# EXCEÇÕES DE CUSTOMERS
+# ============================================
+
+class CustomerNotFoundException(SalonAPIException):
+    """
+    Cliente não encontrado no banco de dados.
+    
+    Usado em: Busca de clientes
+    Status: 404 NOT FOUND
+    """
+    def __init__(self):
+        super().__init__(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Cliente não encontrado"
+        )
