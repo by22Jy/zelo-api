@@ -7,9 +7,13 @@ Schemas de validação para entrada e saída de dados relacionados a profissiona
 
 from pydantic import BaseModel, ConfigDict, Field, EmailStr
 from datetime import datetime
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
+
 from app.models.professional import ProfessionalRole
-from app.schemas.salon import SalonSimple
+
+# Importações condicionais: apenas para type checking, não em runtime
+if TYPE_CHECKING:
+    from app.schemas.salon import SalonSimple
 
 class ProfessionalBase(BaseModel):
     """Campos comuns de Profissional"""
@@ -108,7 +112,7 @@ class ProfessionalWithSalon(ProfessionalResponse):
 class ProfessionalSimple(BaseModel):
     """
     Schema simplificado de Profissional.
-    
+
     Usado quando se quer incluir profissional em outro schema
     sem todos os detalhes (ex: lista de profissionais em Salon).
     """
@@ -117,8 +121,5 @@ class ProfessionalSimple(BaseModel):
     name: str
     role: ProfessionalRole
     is_active: bool
-    
-    model_config = ConfigDict(from_attributes=True)
 
-# Atualizar forward references
-ProfessionalWithSalon.model_rebuild()
+    model_config = ConfigDict(from_attributes=True)
