@@ -23,6 +23,7 @@ from app.models.base import Base
 if TYPE_CHECKING:
     from app.models.professional_service import ProfessionalService
     from app.models.salon import Salon
+    from app.models.appointment import Appointment
 
 
 class Service(Base):
@@ -93,6 +94,11 @@ class Service(Base):
         "ProfessionalService",
         back_populates="service",
         cascade="all, delete-orphan"
+    )
+
+    appointments: Mapped[list["Appointment"]] = relationship(
+        "Appointment",
+        back_populates="service"
     )
 
     def __repr__(self) -> str:
