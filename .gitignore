@@ -134,8 +134,9 @@ data/
 docker-volumes/
 
 # IDE
-.vscode/
-.idea/
+.idea
+# .vscode
+
 *.swp
 *.swo
 *~
