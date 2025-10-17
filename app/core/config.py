@@ -6,8 +6,6 @@ Carrega variáveis de ambiente do arquivo .env automaticamente.
 """
 
 from pydantic_settings import BaseSettings
-from typing import Optional
-
 
 class Settings(BaseSettings):
     """
@@ -33,6 +31,9 @@ class Settings(BaseSettings):
     API_V1_PREFIX: str = "/api/v1"
     PROJECT_NAME: str = "Sistema de Salão API"
     VERSION: str = "1.0.0"
+
+    # Logging
+    LOG_LEVEL = "DEBUG" if DEBUG else "INFO"
     
     class Config:
         env_file = ".env"

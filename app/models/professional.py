@@ -30,6 +30,7 @@ if TYPE_CHECKING:
     from app.models.customer import Customer
     from app.models.professional_service import ProfessionalService
     from app.models.work_schedule import WorkSchedule
+    from app.models.appointment import Appointment
 
 
 class ProfessionalRole(str, enum.Enum):
@@ -107,7 +108,12 @@ class Professional(Base):
         "WorkSchedule",
         back_populates="professional",
         cascade="all, delete-orphan"
-    )    
+    )
+
+    appointments: Mapped[list["Appointment"]] = relationship(
+        "Appointment",
+        back_populates="professional"
+    )
     
     # Constraints
     __table_args__ = (

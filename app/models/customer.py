@@ -12,6 +12,7 @@ from app.models.base import Base
 if TYPE_CHECKING:
     from app.models.salon import Salon
     from app.models.professional import Professional
+    from app.models.appointment import Appointment    
 
 
 class Customer(Base):
@@ -68,6 +69,10 @@ class Customer(Base):
     created_by_professional: Mapped[Optional["Professional"]] = relationship(
         "Professional", 
         back_populates="created_customers"
+    )
+    appointments: Mapped[list["Appointment"]] = relationship(
+        "Appointment",
+        back_populates="customer"
     )
 
     # Constraints

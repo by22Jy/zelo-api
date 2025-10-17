@@ -15,6 +15,7 @@ from app.models.service import Service
 from app.models.professional_service import ProfessionalService
 from app.models.customer import Customer
 from app.models.work_schedule import WorkSchedule
+from app.models.appointment import Appointment, AppointmentStatus
 
 __all__ = [
     "Base", 
@@ -24,5 +25,7 @@ __all__ = [
     "Service",
     "ProfessionalService",
     "Customer",
-    "WorkSchedule"
+    "WorkSchedule",
+    "Appointment",
+    "AppointmentStatus"
 ]

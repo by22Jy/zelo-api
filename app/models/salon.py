@@ -21,6 +21,7 @@ from app.models.service import Service
 if TYPE_CHECKING:
     from app.models.professional import Professional
     from app.models.customer import Customer
+    from app.models.appointment import Appointment
 
 class Salon(Base):
     """
@@ -45,6 +46,31 @@ class Salon(Base):
     address: Mapped[str] = mapped_column(String(255), nullable=True)
     phone: Mapped[str] = mapped_column(String(20), nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    slug: Mapped[str] = mapped_column(
+        String(100), 
+        unique=True, 
+        nullable=False, 
+        index=True,
+        comment="Identificador único para URL pública (ex: salao-beleza-total)"
+    )
+    allow_professional_selection: Mapped[bool] = mapped_column(
+        Boolean, 
+        default=True,
+        nullable=False,
+        comment="Se clientes podem escolher um profissional específico ao agendar"
+    )
+    min_booking_hours: Mapped[int] = mapped_column(
+        Integer, 
+        default=60,
+        nullable=False,
+        comment="Minutos mínimos de antecedência para agendar (60 = 1 hora)"
+    )
+    max_booking_days: Mapped[int] = mapped_column(
+        Integer,
+        default=60,
+        nullable=False,
+        comment="Máximo de dias no futuro para agendar"
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
     )
@@ -69,6 +95,11 @@ class Salon(Base):
 
     customers: Mapped[list[Customer]] = relationship(
         "Customer",
+        back_populates="salon"
+    )
+
+    appointments: Mapped[list["Appointment"]] = relationship(
+        "Appointment",
         back_populates="salon"
     )
     

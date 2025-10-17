@@ -17,6 +17,7 @@ dependencies = [
     "pydantic-settings>=2.11.0",
     "python-jose[cryptography]>=3.5.0",
     "sqlalchemy[asyncio]>=2.0.43",
+    "unidecode>=1.4.0",
 ]
 
 [tool.uv]
