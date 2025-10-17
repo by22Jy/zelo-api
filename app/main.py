@@ -5,11 +5,44 @@
 Ponto de entrada da aplicação FastAPI.
 """
 
+import logging
+from contextlib import asynccontextmanager
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
+from sqlalchemy.exc import IntegrityError, OperationalError
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
 from app.api.v1.router import api_router
+
+from app.core.error_handlers import (
+    salon_api_exception_handler,
+    validation_exception_handler,
+    integrity_error_handler,
+    operational_error_handler,
+    generic_exception_handler
+)
+from app.middleware.performance import PerformanceMiddleware
+from app.core.exceptions import SalonAPIException
+from app.core.logging_config import setup_logging
+
+# Configurar logging
+setup_logging(settings.LOG_LEVEL)
+
+logger = logging.getLogger(__name__)
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Código executado ANTES da aplicação iniciar (startup)
+    logger.info("🚀 Aplicação iniciando...")
+    logger.info("✓ Lógica de conexão com banco de dados aqui")
+    logger.info("✓ Rotas serão registradas automaticamente pelo FastAPI")
+    
+    yield  # <-- A aplicação fica ativa a partir deste ponto
+    
+    # Código executado DEPOIS da aplicação finalizar (shutdown)
+    logger.info("👋 Aplicação encerrando...")
+    logger.info("✓ Lógica de desconexão do banco de dados aqui")
 
 # Criar tabelas (em produção, use Alembic)
 # Base.metadata.create_all(bind=engine)
@@ -18,10 +51,33 @@ from app.api.v1.router import api_router
 app = FastAPI(
     title=settings.PROJECT_NAME,
     version=settings.VERSION,
+    lifespan=lifespan,
+    debug=settings.DEBUG,
     openapi_url=f"{settings.API_V1_PREFIX}/openapi.json",
     docs_url="/docs",
     redoc_url="/redoc"
 )
+
+# ================================================
+# REGISTRAR EXCEPTION HANDLERS
+# ================================================
+
+# Exceções customizadas da API
+app.add_exception_handler(SalonAPIException, salon_api_exception_handler)
+
+# Erros de validação Pydantic
+app.add_exception_handler(RequestValidationError, validation_exception_handler)
+
+# Erros de banco de dados
+app.add_exception_handler(IntegrityError, integrity_error_handler)
+app.add_exception_handler(OperationalError, operational_error_handler)
+
+# Handler genérico (último recurso)
+app.add_exception_handler(Exception, generic_exception_handler)
+
+# ================================================
+# REGISTRAR MIDDLEWARES
+# ================================================
 
 # Configurar CORS
 app.add_middleware(
@@ -31,6 +87,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Configurar middleware de monitoramento de performance
+app.add_middleware(PerformanceMiddleware)
 
 # Incluir router da API v1
 app.include_router(api_router, prefix=settings.API_V1_PREFIX)
