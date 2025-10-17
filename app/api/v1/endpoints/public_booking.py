@@ -14,7 +14,7 @@ Rotas:
 - POST /public/salon/{slug}/check-customer - Verificar se cliente existe
 - POST /public/salon/{slug}/appointments - Criar agendamento
 """
-
+import logging
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
@@ -34,6 +34,8 @@ from app.schemas.appointment import (
 )
 from app.services.appointment_service import AppointmentService
 from app.services.availability_service import AvailabilityService
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/public", tags=["Agendamentos Públicos"])
 
@@ -449,35 +451,50 @@ def create_public_appointment(
     - Dados do cliente, serviço e profissional
     """
     
-    # Buscar salão
-    salon = get_salon_by_slug_or_fail(db, slug)
+    logger.info(
+        f"POST /public/salon/{slug}/appointments | "
+        f"service_id={data.service_id}, "
+        f"customer_phone={data.customer.phone}"
+    )
     
     try:
-        # Criar agendamento
-        appointment = AppointmentService.create_public_appointment(
-            db=db,
-            salon_id=salon.id,
-            data=data
-        )
+
+        # Buscar salão
+        salon = get_salon_by_slug_or_fail(db, slug)
         
-        # Retornar com relacionamentos carregados
-        db.refresh(appointment)
-        
-        return appointment
-        
+        try:
+            # Criar agendamento
+            appointment = AppointmentService.create_public_appointment(
+                db=db,
+                salon_id=salon.id,
+                data=data
+            )
+            
+            # Retornar com relacionamentos carregados
+            db.refresh(appointment)
+            
+            return appointment
+            
+        except Exception as e:
+            # Log do erro
+            print(f"Erro ao criar agendamento: {e}")
+            
+            # Determinar código de status apropriado
+            if "não encontrado" in str(e).lower():
+                status_code = status.HTTP_404_NOT_FOUND
+            elif "não disponível" in str(e).lower() or "não está mais disponível" in str(e).lower():
+                status_code = status.HTTP_409_CONFLICT
+            else:
+                status_code = status.HTTP_400_BAD_REQUEST
+            
+            raise HTTPException(
+                status_code=status_code,
+                detail=str(e)
+            )
+    
     except Exception as e:
-        # Log do erro
-        print(f"Erro ao criar agendamento: {e}")
-        
-        # Determinar código de status apropriado
-        if "não encontrado" in str(e).lower():
-            status_code = status.HTTP_404_NOT_FOUND
-        elif "não disponível" in str(e).lower() or "não está mais disponível" in str(e).lower():
-            status_code = status.HTTP_409_CONFLICT
-        else:
-            status_code = status.HTTP_400_BAD_REQUEST
-        
-        raise HTTPException(
-            status_code=status_code,
-            detail=str(e)
+        logger.warning(
+            f"✗ Failed to create public appointment | "
+            f"salon_slug={slug}, error={str(e)}"
         )
+        raise
