@@ -17,10 +17,12 @@ Algoritmo em Camadas:
 6. Validar antecedência mínima
 """
 
+import logging
 from sqlalchemy.orm import Session
 from datetime import date, time, datetime, timedelta, timezone
 from typing import List, Optional, Tuple, Dict
 
+from app.core.cache import cached
 from app.models import (
     Professional,
     Service,
@@ -42,6 +44,7 @@ from app.core.exceptions import (
     InvalidOperationException
 )
 
+logger = logging.getLogger(__name__)
 
 class AvailabilityService:
     """
@@ -53,6 +56,7 @@ class AvailabilityService:
     """
     
     @staticmethod
+    @cached(ttl_seconds=300, key_prefix="availability") # Cached por 5 minutos
     def get_available_slots(
         db: Session,
         salon_id: int,
@@ -66,6 +70,8 @@ class AvailabilityService:
         
         Este é o método principal do AvailabilityService.
         Implementa o algoritmo de disponibilidade em camadas.
+
+        Cache disponível por 5 minutos.
         
         Args:
             db: Sessão do banco de dados
@@ -82,6 +88,12 @@ class AvailabilityService:
             ServiceNotFoundException: Se serviço não existe
             InvalidOperationException: Se data inválida ou sem profissionais
         """
+
+        logger.debug(
+            f"Calculating availability (may hit cache): "
+            f"salon={salon_id}, service={service_id}, "
+            f"date={target_date}, professional={professional_id}"
+        )        
         
         # ================================================
         # VALIDAÇÕES INICIAIS
@@ -158,13 +170,20 @@ class AvailabilityService:
             TimeSlot(time=slot["time"], end_time=slot["end_time"])
             for slot in all_slots
         ]
-        
-        return AvailabilityResponse(
+
+        result = AvailabilityResponse(
             date=target_date,
             service_id=service_id,
             professional_id=professional_id,
             available_slots=time_slots
         )
+
+        logger.info(
+            f"Availability calculated: "
+            f"{len(result.available_slots)} slots found"
+        )        
+        
+        return result
     
     # ================================================
     # MÉTODOS AUXILIARES - CAMADA 1

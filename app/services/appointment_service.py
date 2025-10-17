@@ -13,9 +13,10 @@ Responsabilidades:
 - Realizar snapshots de dados
 """
 
+import logging
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import func
-from datetime import datetime, timezone, date
+from datetime import datetime, timedelta, timezone, date
 from typing import Optional, Dict
 from decimal import Decimal
 
@@ -24,7 +25,8 @@ from app.models import (
     Customer,
     Service,
     Professional,
-    AppointmentStatus
+    AppointmentStatus,
+    Salon
 )
 from app.schemas.appointment import (
     PublicAppointmentCreate,
@@ -42,7 +44,10 @@ from app.core.exceptions import (
     ProfessionalNotFoundException,
     InvalidOperationException,
 )
+from app.core.validators import AppointmentValidators
+from app.core.cache import cache
 
+logger = logging.getLogger(__name__)
 
 class AppointmentService:
     """
@@ -92,120 +97,173 @@ class AppointmentService:
             InvalidOperationException: Se validações falharem
         """
         
-        # ================================================
-        # 1. VALIDAR SERVIÇO
-        # ================================================
-        
-        service = db.query(Service).filter(
-            Service.id == data.service_id,
-            Service.salon_id == salon_id,
-            Service.is_active
-        ).first()
-        
-        if not service:
-            raise ServiceNotFoundException()
-        
-        # ================================================
-        # 2. BUSCAR OU CRIAR CLIENTE
-        # ================================================
-        
-        customer = AppointmentService._get_or_create_customer(
-            db=db,
-            salon_id=salon_id,
-            customer_data=data.customer
+        logger.info(
+            f"Creating public appointment: "
+            f"salon_id={salon_id}, service_id={data.service_id}, "
+            f"date={data.appointment_date}, time={data.appointment_time}"
         )
-        
-        # ================================================
-        # 3. VALIDAR DISPONIBILIDADE (DOUBLE-CHECK)
-        # ================================================
-        
-        available, reason = AvailabilityService.check_slot_availability(
-            db=db,
-            salon_id=salon_id,
-            service_id=data.service_id,
-            professional_id=data.professional_id,
-            appointment_date=data.appointment_date,
-            appointment_time=data.appointment_time
-        )
-        
-        if not available:
-            raise InvalidOperationException(
-                f"Horário não está mais disponível. {reason}"
-            )
-        
-        # ================================================
-        # 4. DETERMINAR PROFISSIONAL
-        # ================================================
-        
-        # Se professional_id foi informado, usar
-        # Se não, buscar profissional disponível automaticamente
-        if data.professional_id:
-            professional_id = data.professional_id
+
+        try:
+
+            # ================================================
+            # 1. VALIDAR SERVIÇO
+            # ================================================
             
-            # Validar que profissional existe e pertence ao salão
-            professional = db.query(Professional).filter(
-                Professional.id == data.professional_id,
-                Professional.salon_id == salon_id,
-                Professional.is_active
+            # Buscar salão e serviço
+            salon = db.query(Salon).filter(Salon.id == salon_id).first()        
+            service = db.query(Service).filter(
+                Service.id == data.service_id,
+                Service.salon_id == salon_id,
+                Service.is_active
             ).first()
             
-            if not professional:
-                raise ProfessionalNotFoundException()
-        else:
-            # Alocação automática
-            professional = AvailabilityService.find_available_professional(
+            if not service:
+                raise ServiceNotFoundException()
+            
+            # ================================================
+            # VALIDAÇÕES ADICIONAIS
+            # ================================================
+            
+            # 1. Validar range de data
+            AppointmentValidators.validate_appointment_date_range(
+                appointment_date=data.appointment_date,
+                salon_max_booking_days=salon.max_booking_days
+            )
+            
+            # 2. Validar antecedência mínima (apenas se for hoje ou amanhã)
+            if data.appointment_date <= date.today() + timedelta(days=1):
+                AppointmentValidators.validate_minimum_advance_notice(
+                    appointment_date=data.appointment_date,
+                    appointment_time=data.appointment_time,
+                    min_booking_minutes=salon.min_booking_minutes
+                )
+            
+            # 3. Validar formato de telefone
+            AppointmentValidators.validate_phone_format(data.customer.phone)        
+            
+            # ================================================
+            # 2. BUSCAR OU CRIAR CLIENTE
+            # ================================================
+            
+            customer = AppointmentService._get_or_create_customer(
+                db=db,
+                salon_id=salon_id,
+                customer_data=data.customer
+            )
+            
+            # ================================================
+            # 3. VALIDAR DISPONIBILIDADE (DOUBLE-CHECK)
+            # ================================================
+            
+            available, reason = AvailabilityService.check_slot_availability(
                 db=db,
                 salon_id=salon_id,
                 service_id=data.service_id,
+                professional_id=data.professional_id,
                 appointment_date=data.appointment_date,
                 appointment_time=data.appointment_time
             )
             
-            if not professional:
+            if not available:
                 raise InvalidOperationException(
-                    "Nenhum profissional disponível neste horário"
+                    f"Horário não está mais disponível. {reason}"
                 )
             
-            professional_id = professional.id
-        
-        # ================================================
-        # 5. CRIAR SNAPSHOT DO SERVIÇO
-        # ================================================
-        
-        snapshot = AppointmentService._create_service_snapshot(service)
-        
-        # ================================================
-        # 6. CALCULAR END_TIME
-        # ================================================
-        
-        end_time = add_minutes_to_time(
-            data.appointment_time,
-            snapshot["duration_minutes"]
-        )
-        
-        # ================================================
-        # 7. CRIAR AGENDAMENTO
-        # ================================================
-        
-        appointment = Appointment(
-            salon_id=salon_id,
-            customer_id=customer.id,
-            service_id=service.id,
-            professional_id=professional_id,
-            appointment_date=data.appointment_date,
-            appointment_time=data.appointment_time,
-            end_time=end_time,
-            duration_minutes=snapshot["duration_minutes"],
-            price=snapshot["price"],
-            status=AppointmentStatus.CONFIRMED,
-            notes=data.notes
-        )
-        
-        db.add(appointment)
-        db.commit()
-        db.refresh(appointment)
-        
-        return appointment
+            # ================================================
+            # 4. DETERMINAR PROFISSIONAL
+            # ================================================
+            
+            # Se professional_id foi informado, usar
+            # Se não, buscar profissional disponível automaticamente
+            if data.professional_id:
+                professional_id = data.professional_id
+                
+                # Validar que profissional existe e pertence ao salão
+                professional = db.query(Professional).filter(
+                    Professional.id == data.professional_id,
+                    Professional.salon_id == salon_id,
+                    Professional.is_active
+                ).first()
+                
+                if not professional:
+                    raise ProfessionalNotFoundException()
+            else:
+                # Alocação automática
+                professional = AvailabilityService.find_available_professional(
+                    db=db,
+                    salon_id=salon_id,
+                    service_id=data.service_id,
+                    appointment_date=data.appointment_date,
+                    appointment_time=data.appointment_time
+                )
+                
+                if not professional:
+                    raise InvalidOperationException(
+                        "Nenhum profissional disponível neste horário"
+                    )
+                
+                professional_id = professional.id
+            
+            # ================================================
+            # 5. CRIAR SNAPSHOT DO SERVIÇO
+            # ================================================
+            
+            snapshot = AppointmentService._create_service_snapshot(service)
+            
+            # ================================================
+            # 6. CALCULAR END_TIME
+            # ================================================
+            
+            end_time = add_minutes_to_time(
+                data.appointment_time,
+                snapshot["duration_minutes"]
+            )
+            
+            # ================================================
+            # 7. CRIAR AGENDAMENTO
+            # ================================================
+
+            appointment = Appointment(
+                salon_id=salon_id,
+                customer_id=customer.id,
+                service_id=service.id,
+                professional_id=professional_id,
+                appointment_date=data.appointment_date,
+                appointment_time=data.appointment_time,
+                end_time=end_time,
+                duration_minutes=snapshot["duration_minutes"],
+                price=snapshot["price"],
+                status=AppointmentStatus.CONFIRMED,
+                notes=data.notes
+            )
+            
+            db.add(appointment)
+            db.commit()
+            db.refresh(appointment)
+            
+            # ================================================
+            # INVALIDAR CACHE DE DISPONIBILIDADE
+            # ================================================
+            # Quando criar agendamento, disponibilidade muda
+            # Limpar cache relacionado
+            
+            cache.delete(
+                f"availability:get_available_slots:"
+                f"{salon_id}:{data.service_id}:{data.appointment_date}"
+            )
+            
+            logger.debug(
+                f"Cache invalidated for date {data.appointment_date}"
+            )
+
+            return appointment
+
+        except Exception as e:
+            logger.error(
+                f"✗ Failed to create appointment: {str(e)}",
+                exc_info=True
+            )
+            raise
     
     # ================================================
     # CRIAR AGENDAMENTO (PRIVADO - GESTÃO)
@@ -597,12 +655,22 @@ class AppointmentService:
         Raises:
             InvalidOperationException: Se já cancelado/concluído
         """
-        
+
+        logger.info(
+            f"Cancelling appointment: "
+            f"id={appointment_id}, "
+            f"cancelled_by={cancelled_by_professional_id or 'customer'}"
+        )
+
         # Buscar agendamento
         appointment = AppointmentService.get_appointment_by_id_or_fail(
             db, appointment_id, salon_id
         )
         
+        # Guardar data antes de cancelar
+        appointment_date = appointment.appointment_date
+        service_id = appointment.service_id
+
         # Validar que pode ser cancelado
         if appointment.status == AppointmentStatus.CANCELLED:
             raise InvalidOperationException("Agendamento já está cancelado")
@@ -611,7 +679,7 @@ class AppointmentService:
             raise InvalidOperationException(
                 "Não é possível cancelar agendamento concluído"
             )
-        
+
         # Atualizar status
         appointment.status = AppointmentStatus.CANCELLED
         appointment.cancellation_reason = data.cancellation_reason
@@ -620,7 +688,17 @@ class AppointmentService:
         
         db.commit()
         db.refresh(appointment)
-        
+
+        # Invalidar cache (horário ficou livre)
+        cache.delete(
+            f"availability:get_available_slots:"
+            f"{salon_id}:{service_id}:{appointment_date}"
+        )        
+
+        logger.info(
+            f"✓ Appointment cancelled: "
+            f"id={appointment_id}, reason='{data.cancellation_reason[:50]}...'"
+        )
         return appointment
     
     # ================================================
