@@ -1,43 +1,66 @@
-# app/core/config.py
 """
-Configurações da aplicação usando Pydantic Settings.
-
-Carrega variáveis de ambiente do arquivo .env automaticamente.
+Configurações da aplicação.
 """
 
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
 
 class Settings(BaseSettings):
     """
     Configurações da aplicação.
     
-    As variáveis são carregadas automaticamente do arquivo .env
-    ou das variáveis de ambiente do sistema.
+    Lê variáveis de ambiente automaticamente.
     """
     
-    # Database
+    # ============================================
+    # DATABASE
+    # ============================================
     DATABASE_URL: str
     
-    # Security
+    # ============================================
+    # SECURITY
+    # ============================================
     SECRET_KEY: str
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
     
-    # Environment
+    # ============================================
+    # ENVIRONMENT
+    # ============================================
     ENVIRONMENT: str = "development"
     DEBUG: bool = True
     
+    # ============================================
     # API
+    # ============================================
     API_V1_PREFIX: str = "/api/v1"
     PROJECT_NAME: str = "Sistema de Salão API"
-    VERSION: str = "1.0.0"
-
-    # Logging
-    LOG_LEVEL = "DEBUG" if DEBUG else "INFO"
+    VERSION: str = "1.0.0"    
     
-    class Config:
-        env_file = ".env"
-        case_sensitive = True
+    # ============================================
+    # LOGGING
+    # ============================================
+    LOG_LEVEL: str = "INFO"  # ← IMPORTANTE: Anotação de tipo!
+    
+    # ============================================
+    # CACHE
+    # ============================================
+    CACHE_TTL_SECONDS: int = 300
+    
+    # ============================================
+    # PERFORMANCE
+    # ============================================
+    SLOW_REQUEST_THRESHOLD: float = 1.0
+    
+    # ============================================
+    # CONFIGURAÇÃO DO PYDANTIC
+    # ============================================
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=True,
+        extra="ignore"  # Ignora variáveis extras no .env
+    )
 
 
 # Instância global das configurações
