@@ -55,7 +55,33 @@ def update_my_salon(
     """
     Atualiza dados do salão.
     
-    Apenas OWNER pode atualizar o salão.
+    **Permissão:**
+    - Apenas OWNER pode atualizar o salão
+    
+    **Campos editáveis:**
+    - ✅ `address` - Endereço físico do salão
+    - ✅ `phone` - Telefone de contato
+    - ✅ `is_active` - Ativar/desativar salão
+    
+    **Campos imutáveis (não podem ser alterados):**
+    - ❌ `name` - Nome do salão (permanente)
+    - ❌ `slug` - Link público (gerado automaticamente do nome)
+    
+    **Por que o nome é imutável?**
+    1. Mantém consistência do link público compartilhado com clientes
+    2. Preserva identidade e reputação do salão
+    3. Evita confusão para clientes que já conhecem o salão
+    
+    **Nota:** Se realmente precisa alterar o nome (ex: rebranding),
+    entre em contato com o suporte.
+    
+    **Exemplo de uso:**
+```json
+    {
+        "address": "Avenida Principal, 789",
+        "phone": "(41) 98888-8888"
+    }
+```
     """
     
     salon = SalonService.update_salon(
