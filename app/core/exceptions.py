@@ -252,14 +252,14 @@ class DuplicateLinkException(SalonAPIException):
 class ActiveOwnerExistsException(SalonAPIException):
     """
     Profissional já é dono de outro salão ativo.
-    
+
     Usado em: Tentativa de criar segundo salão como owner
     Status: 400 BAD REQUEST
     """
     def __init__(self, salon_name: str):
         super().__init__(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Você já é dono do salão '{salon_name}'. Desative-o antes de criar um novo."
+            detail=f"Este email já está cadastrado como dono do salão '{salon_name}'. Desative-o antes de criar um novo."
         )
 
 
