@@ -25,42 +25,46 @@ from app.core.exceptions import (
     InsufficientPermissionsException
 )
 
-security = HTTPBearer()
+security = HTTPBearer(auto_error=False)
 
 
 def get_current_professional(
-    credentials: HTTPAuthorizationCredentials = Depends(security),
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security),
     db: Session = Depends(get_db)
 ) -> Professional:
     """
     Dependency que retorna o profissional autenticado.
-    
+
     Valida:
     - Token JWT válido
     - Profissional existe
     - Profissional está ativo
     - Salão está ativo
     - Profissional pertence ao salão do token
-    
+
     Args:
         credentials: Credenciais Bearer do header Authorization
         db: Sessão do banco de dados
-    
+
     Returns:
         Professional autenticado e validado
-    
+
     Raises:
         InvalidTokenException: Token inválido ou expirado
         IncompleteTokenException: Token sem dados necessários
         ProfessionalNotFoundException: Profissional não existe
         ProfessionalInactiveException: Profissional inativo
         SalonInactiveException: Salão inativo
-    
+
     Usage:
         @router.get("/me")
         def get_me(current_user: Professional = Depends(get_current_professional)):
             return current_user
     """
+    # Se não há credenciais, retornar erro 401
+    if not credentials:
+        raise InvalidTokenException()
+
     token = credentials.credentials
     
     # Decodificar token
