@@ -69,13 +69,6 @@ test-db-upgrade: ## Aplica migrations (teste)
 	@set -a && . ./.env.test && alembic upgrade head
 	@echo "✅ Feito!"
 
-.PHONY: test-db-reset
-test-db-reset: ## Reseta banco de testes
-	@echo "🔄 Resetando banco de testes..."
-	@set -a && . ./.env.test && alembic downgrade base
-	@set -a && . ./.env.test && alembic upgrade head
-	@echo "✅ Feito!"
-
 .PHONY: test-db-current
 test-db-current: ## Mostra migration atual (teste)
 	@set -a && . ./.env.test && alembic current
