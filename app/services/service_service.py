@@ -44,7 +44,7 @@ class ServiceService:
         ).first()
         
         if existing:
-            raise InvalidOperationException(detail="Serviço com este nome já existe neste salão.")
+            raise InvalidOperationException(message="Serviço com este nome já existe neste salão.")
         
         new_service = Service(
             name=data.name,
