@@ -2040,3 +2040,587 @@ def test_appointment_duration_matches_service_duration(client, test_db):
     ).first()
 
     assert appointment.end_time == time(10, 45, 0)
+
+
+# ============================================
+# GRUPO 8: CANCELAMENTO DE AGENDAMENTOS (Cenário 2.4)
+# ============================================
+
+def test_cancel_appointment_scenario_2_4_complete_flow(client, test_db):
+    """
+    Cenário 2.4: Cancelamento de um agendamento (ROTEIRO_TESTES_V1.md)
+
+    Testa o fluxo completo de cancelamento:
+    1. Criar agendamento via API pública
+    2. Cancelar via POST /appointments/{id}/cancel (autenticado)
+    3. Verificar response 200 OK com appointment cancelado
+    4. Verificar status = CANCELLED no banco
+    5. Verificar horário voltou a ficar disponível
+    """
+    # ============================================
+    # SETUP
+    # ============================================
+    setup = create_appointment_setup(client, test_db)
+
+    # ============================================
+    # STEP 1: Criar agendamento via API pública
+    # ============================================
+    appointment_data = {
+        "service_id": setup["service_id"],
+        "appointment_date": setup["target_date"].isoformat(),
+        "appointment_time": "10:00:00",
+        "customer": {
+            "name": "Cliente Cancelamento",
+            "phone": "(41) 98888-9001",
+            "email": "cancelamento@test.com"
+        }
+    }
+
+    create_response = client.post(
+        f"/api/v1/public/salon/{setup['salon_slug']}/appointments",
+        json=appointment_data
+    )
+
+    assert create_response.status_code == status.HTTP_201_CREATED
+    appointment_id = create_response.json()["id"]
+
+    # ============================================
+    # STEP 2: Cancelar agendamento (autenticado)
+    # ============================================
+    cancel_data = {
+        "cancellation_reason": "Cliente solicitou cancelamento por telefone"
+    }
+
+    cancel_response = client.post(
+        f"/api/v1/appointments/{appointment_id}/cancel",
+        json=cancel_data,
+        headers=setup["headers"]
+    )
+
+    # ============================================
+    # ASSERT - Response 200 OK com dados do agendamento cancelado
+    # ============================================
+    assert cancel_response.status_code == status.HTTP_200_OK
+    cancelled_data = cancel_response.json()
+    assert cancelled_data["status"] == "CANCELLED"
+    assert cancelled_data["cancellation_reason"] == "Cliente solicitou cancelamento por telefone"
+
+    # ============================================
+    # ASSERT - Status CANCELLED no banco de dados
+    # ============================================
+    from app.models import Appointment, AppointmentStatus
+
+    appointment = test_db.query(Appointment).filter(
+        Appointment.id == appointment_id
+    ).first()
+
+    assert appointment is not None
+    assert appointment.status == AppointmentStatus.CANCELLED
+    assert appointment.cancellation_reason == "Cliente solicitou cancelamento por telefone"
+    assert appointment.cancelled_at is not None
+
+    # ============================================
+    # ASSERT - Horário voltou a ficar disponível
+    # ============================================
+    availability_response = client.post(
+        f"/api/v1/public/salon/{setup['salon_slug']}/availability",
+        json={
+            "service_id": setup["service_id"],
+            "appointment_date": setup["target_date"].isoformat()
+        }
+    )
+
+    assert availability_response.status_code == status.HTTP_200_OK
+    slots = availability_response.json()["available_slots"]
+    slot_times = [slot["time"] for slot in slots]
+
+    # Horário 10:00 deve estar disponível novamente
+    assert "10:00" in slot_times, f"Horário 10:00 deveria estar disponível após cancelamento. Slots: {slot_times[:5]}"
+
+
+def test_cancel_appointment_updates_database_fields(client, test_db):
+    """
+    Testa que cancelamento atualiza todos os campos necessários no banco.
+
+    Cenário:
+    - Cancelar agendamento
+    - Verificar campos: status, cancellation_reason, cancelled_at, cancelled_by_professional_id
+    """
+    # ============================================
+    # SETUP
+    # ============================================
+    setup = create_appointment_setup(client, test_db)
+
+    # Criar agendamento
+    appointment_data = {
+        "service_id": setup["service_id"],
+        "appointment_date": setup["target_date"].isoformat(),
+        "appointment_time": "11:00:00",
+        "customer": {
+            "name": "Cliente Teste Campos",
+            "phone": "(41) 98888-9002"
+        }
+    }
+
+    create_response = client.post(
+        f"/api/v1/public/salon/{setup['salon_slug']}/appointments",
+        json=appointment_data
+    )
+    appointment_id = create_response.json()["id"]
+
+    # ============================================
+    # ACT - Cancelar agendamento
+    # ============================================
+    cancel_data = {
+        "cancellation_reason": "Motivo de teste para verificar campos"
+    }
+
+    cancel_response = client.post(
+        f"/api/v1/appointments/{appointment_id}/cancel",
+        json=cancel_data,
+        headers=setup["headers"]
+    )
+
+    assert cancel_response.status_code == status.HTTP_200_OK
+
+    # ============================================
+    # ASSERT - Verificar campos no banco
+    # ============================================
+    from app.models import Appointment, AppointmentStatus
+
+    appointment = test_db.query(Appointment).filter(
+        Appointment.id == appointment_id
+    ).first()
+
+    # Status mudou para CANCELLED
+    assert appointment.status == AppointmentStatus.CANCELLED
+
+    # Motivo do cancelamento foi salvo
+    assert appointment.cancellation_reason == "Motivo de teste para verificar campos"
+
+    # Timestamp de cancelamento foi registrado
+    assert appointment.cancelled_at is not None
+    assert isinstance(appointment.cancelled_at, datetime)
+
+    # ID do profissional que cancelou foi registrado
+    assert appointment.cancelled_by_professional_id is not None
+    assert appointment.cancelled_by_professional_id == setup["professional_id"]
+
+
+def test_cancel_appointment_requires_cancellation_reason(client, test_db):
+    """
+    Testa que cancellation_reason é obrigatório.
+
+    Cenário:
+    - Tentar cancelar sem fornecer cancellation_reason
+    - Deve retornar erro 422 (validação)
+    """
+    # ============================================
+    # SETUP
+    # ============================================
+    setup = create_appointment_setup(client, test_db)
+
+    # Criar agendamento
+    appointment_data = {
+        "service_id": setup["service_id"],
+        "appointment_date": setup["target_date"].isoformat(),
+        "appointment_time": "12:00:00",
+        "customer": {
+            "name": "Cliente Sem Motivo",
+            "phone": "(41) 98888-9003"
+        }
+    }
+
+    create_response = client.post(
+        f"/api/v1/public/salon/{setup['salon_slug']}/appointments",
+        json=appointment_data
+    )
+    appointment_id = create_response.json()["id"]
+
+    # ============================================
+    # ACT - Tentar cancelar SEM cancellation_reason
+    # ============================================
+    cancel_data = {}  # Sem cancellation_reason
+
+    cancel_response = client.post(
+        f"/api/v1/appointments/{appointment_id}/cancel",
+        json=cancel_data,
+        headers=setup["headers"]
+    )
+
+    # ============================================
+    # ASSERT - Deve retornar erro de validação
+    # ============================================
+    assert cancel_response.status_code == 422
+
+
+def test_cancel_appointment_frees_time_slot_for_rebooking(client, test_db):
+    """
+    Testa que horário cancelado pode ser reagendado.
+
+    Cenário:
+    - Criar agendamento para 10:00
+    - Verificar que 10:00 não está disponível
+    - Cancelar agendamento
+    - Verificar que 10:00 voltou a ficar disponível
+    - Criar novo agendamento no mesmo horário (deve funcionar)
+    """
+    # ============================================
+    # SETUP
+    # ============================================
+    setup = create_appointment_setup(client, test_db, service_duration=30)
+
+    # ============================================
+    # STEP 1: Criar primeiro agendamento
+    # ============================================
+    appointment_data = {
+        "service_id": setup["service_id"],
+        "appointment_date": setup["target_date"].isoformat(),
+        "appointment_time": "13:00:00",
+        "customer": {
+            "name": "Primeiro Cliente",
+            "phone": "(41) 98888-9004"
+        }
+    }
+
+    first_response = client.post(
+        f"/api/v1/public/salon/{setup['salon_slug']}/appointments",
+        json=appointment_data
+    )
+
+    assert first_response.status_code == status.HTTP_201_CREATED
+    first_appointment_id = first_response.json()["id"]
+
+    # ============================================
+    # STEP 2: Verificar que 13:00 NÃO está disponível
+    # ============================================
+    availability_before_cancel = client.post(
+        f"/api/v1/public/salon/{setup['salon_slug']}/availability",
+        json={
+            "service_id": setup["service_id"],
+            "appointment_date": setup["target_date"].isoformat()
+        }
+    )
+
+    slots_before = availability_before_cancel.json()["available_slots"]
+    times_before = [slot["time"] for slot in slots_before]
+    assert "13:00" not in times_before, "13:00 não deveria estar disponível antes do cancelamento"
+
+    # ============================================
+    # STEP 3: Cancelar primeiro agendamento
+    # ============================================
+    cancel_data = {
+        "cancellation_reason": "Teste de liberação de slot"
+    }
+
+    cancel_response = client.post(
+        f"/api/v1/appointments/{first_appointment_id}/cancel",
+        json=cancel_data,
+        headers=setup["headers"]
+    )
+
+    assert cancel_response.status_code == status.HTTP_200_OK
+
+    # ============================================
+    # STEP 4: Verificar que 13:00 voltou a estar disponível
+    # ============================================
+    availability_after_cancel = client.post(
+        f"/api/v1/public/salon/{setup['salon_slug']}/availability",
+        json={
+            "service_id": setup["service_id"],
+            "appointment_date": setup["target_date"].isoformat()
+        }
+    )
+
+    slots_after = availability_after_cancel.json()["available_slots"]
+    times_after = [slot["time"] for slot in slots_after]
+    assert "13:00" in times_after, "13:00 deveria estar disponível após cancelamento"
+
+    # ============================================
+    # STEP 5: Criar novo agendamento no mesmo horário
+    # ============================================
+    second_appointment_data = {
+        "service_id": setup["service_id"],
+        "appointment_date": setup["target_date"].isoformat(),
+        "appointment_time": "13:00:00",  # MESMO horário
+        "customer": {
+            "name": "Segundo Cliente",
+            "phone": "(41) 98888-9005"
+        }
+    }
+
+    second_response = client.post(
+        f"/api/v1/public/salon/{setup['salon_slug']}/appointments",
+        json=second_appointment_data
+    )
+
+    # ============================================
+    # ASSERT - Novo agendamento deve ser aceito
+    # ============================================
+    assert second_response.status_code == status.HTTP_201_CREATED
+    assert second_response.json()["status"] == "CONFIRMED"
+
+
+def test_cannot_cancel_already_cancelled_appointment(client, test_db):
+    """
+    Testa que não é possível cancelar agendamento já cancelado.
+
+    Cenário:
+    - Cancelar agendamento
+    - Tentar cancelar novamente
+    - Deve retornar erro 400 com mensagem apropriada
+    """
+    # ============================================
+    # SETUP
+    # ============================================
+    setup = create_appointment_setup(client, test_db)
+
+    # Criar agendamento
+    appointment_data = {
+        "service_id": setup["service_id"],
+        "appointment_date": setup["target_date"].isoformat(),
+        "appointment_time": "14:00:00",
+        "customer": {
+            "name": "Cliente Duplo Cancelamento",
+            "phone": "(41) 98888-9006"
+        }
+    }
+
+    create_response = client.post(
+        f"/api/v1/public/salon/{setup['salon_slug']}/appointments",
+        json=appointment_data
+    )
+    appointment_id = create_response.json()["id"]
+
+    # ============================================
+    # STEP 1: Cancelar primeira vez
+    # ============================================
+    cancel_data = {
+        "cancellation_reason": "Primeiro cancelamento"
+    }
+
+    first_cancel = client.post(
+        f"/api/v1/appointments/{appointment_id}/cancel",
+        json=cancel_data,
+        headers=setup["headers"]
+    )
+
+    assert first_cancel.status_code == status.HTTP_200_OK
+
+    # ============================================
+    # STEP 2: Tentar cancelar segunda vez
+    # ============================================
+    cancel_data_2 = {
+        "cancellation_reason": "Segundo cancelamento (não deveria funcionar)"
+    }
+
+    second_cancel = client.post(
+        f"/api/v1/appointments/{appointment_id}/cancel",
+        json=cancel_data_2,
+        headers=setup["headers"]
+    )
+
+    # ============================================
+    # ASSERT - Deve retornar erro
+    # ============================================
+    assert second_cancel.status_code == status.HTTP_400_BAD_REQUEST
+    assert "cancelado" in second_cancel.json()["detail"].lower()
+
+
+def test_cannot_cancel_completed_appointment(client, test_db):
+    """
+    Testa que não é possível cancelar agendamento concluído.
+
+    Cenário:
+    - Criar agendamento com status COMPLETED (direto no banco)
+    - Tentar cancelar
+    - Deve retornar erro 400 com mensagem apropriada
+    """
+    # ============================================
+    # SETUP
+    # ============================================
+    setup = create_appointment_setup(client, test_db)
+
+    # Criar cliente
+    from app.models import Customer, Appointment, AppointmentStatus
+
+    customer = Customer(
+        salon_id=setup["salon_id"],
+        name="Cliente Concluído",
+        phone="41987659007"
+    )
+    test_db.add(customer)
+    test_db.commit()
+    test_db.refresh(customer)
+
+    # Criar agendamento COMPLETED direto no banco
+    completed_appointment = Appointment(
+        salon_id=setup["salon_id"],
+        customer_id=customer.id,
+        service_id=setup["service_id"],
+        professional_id=setup["professional_id"],
+        appointment_date=setup["target_date"],
+        appointment_time=time(15, 0),
+        end_time=time(15, 30),
+        duration_minutes=30,
+        price=setup["service_price"],
+        status=AppointmentStatus.COMPLETED  # Status COMPLETED
+    )
+    test_db.add(completed_appointment)
+    test_db.commit()
+    test_db.refresh(completed_appointment)
+
+    # ============================================
+    # ACT - Tentar cancelar agendamento concluído
+    # ============================================
+    cancel_data = {
+        "cancellation_reason": "Tentando cancelar agendamento concluído"
+    }
+
+    cancel_response = client.post(
+        f"/api/v1/appointments/{completed_appointment.id}/cancel",
+        json=cancel_data,
+        headers=setup["headers"]
+    )
+
+    # ============================================
+    # ASSERT - Deve retornar erro
+    # ============================================
+    assert cancel_response.status_code == status.HTTP_400_BAD_REQUEST
+    detail_lower = cancel_response.json()["detail"].lower()
+    assert "concluído" in detail_lower or "completed" in detail_lower or "cancelar" in detail_lower
+
+
+def test_cancel_appointment_requires_authentication(client, test_db):
+    """
+    Testa que cancelamento requer autenticação.
+
+    Cenário:
+    - Tentar cancelar agendamento sem token JWT
+    - Deve retornar erro 401 Unauthorized
+    """
+    # ============================================
+    # SETUP
+    # ============================================
+    setup = create_appointment_setup(client, test_db)
+
+    # Criar agendamento
+    appointment_data = {
+        "service_id": setup["service_id"],
+        "appointment_date": setup["target_date"].isoformat(),
+        "appointment_time": "16:00:00",
+        "customer": {
+            "name": "Cliente Sem Auth",
+            "phone": "(41) 98888-9008"
+        }
+    }
+
+    create_response = client.post(
+        f"/api/v1/public/salon/{setup['salon_slug']}/appointments",
+        json=appointment_data
+    )
+    appointment_id = create_response.json()["id"]
+
+    # ============================================
+    # ACT - Tentar cancelar SEM autenticação
+    # ============================================
+    cancel_data = {
+        "cancellation_reason": "Tentativa sem autenticação"
+    }
+
+    cancel_response = client.post(
+        f"/api/v1/appointments/{appointment_id}/cancel",
+        json=cancel_data
+        # SEM headers de autenticação
+    )
+
+    # ============================================
+    # ASSERT - Deve retornar 401 Unauthorized
+    # ============================================
+    assert cancel_response.status_code == status.HTTP_401_UNAUTHORIZED
+
+
+def test_cancel_appointment_invalidates_availability_cache(client, test_db):
+    """
+    Testa que cancelamento invalida o cache de disponibilidade.
+
+    Cenário:
+    - Criar agendamento (slot fica indisponível)
+    - Buscar disponibilidade (resultado vai para cache)
+    - Cancelar agendamento
+    - Buscar disponibilidade novamente
+    - Slot deve aparecer como disponível (cache foi invalidado)
+    """
+    # ============================================
+    # SETUP
+    # ============================================
+    setup = create_appointment_setup(client, test_db, service_duration=30)
+
+    # ============================================
+    # STEP 1: Criar agendamento
+    # ============================================
+    appointment_data = {
+        "service_id": setup["service_id"],
+        "appointment_date": setup["target_date"].isoformat(),
+        "appointment_time": "09:00:00",
+        "customer": {
+            "name": "Cliente Cache",
+            "phone": "(41) 98888-9009"
+        }
+    }
+
+    create_response = client.post(
+        f"/api/v1/public/salon/{setup['salon_slug']}/appointments",
+        json=appointment_data
+    )
+
+    assert create_response.status_code == status.HTTP_201_CREATED
+    appointment_id = create_response.json()["id"]
+
+    # ============================================
+    # STEP 2: Buscar disponibilidade (popula cache)
+    # ============================================
+    availability_request = {
+        "service_id": setup["service_id"],
+        "appointment_date": setup["target_date"].isoformat()
+    }
+
+    first_availability = client.post(
+        f"/api/v1/public/salon/{setup['salon_slug']}/availability",
+        json=availability_request
+    )
+
+    first_slots = first_availability.json()["available_slots"]
+    first_times = [slot["time"] for slot in first_slots]
+    assert "09:00" not in first_times, "09:00 não deveria estar disponível"
+
+    # ============================================
+    # STEP 3: Cancelar agendamento
+    # ============================================
+    cancel_data = {
+        "cancellation_reason": "Teste de invalidação de cache"
+    }
+
+    cancel_response = client.post(
+        f"/api/v1/appointments/{appointment_id}/cancel",
+        json=cancel_data,
+        headers=setup["headers"]
+    )
+
+    assert cancel_response.status_code == status.HTTP_200_OK
+
+    # ============================================
+    # STEP 4: Buscar disponibilidade novamente
+    # ============================================
+    second_availability = client.post(
+        f"/api/v1/public/salon/{setup['salon_slug']}/availability",
+        json=availability_request
+    )
+
+    second_slots = second_availability.json()["available_slots"]
+    second_times = [slot["time"] for slot in second_slots]
+
+    # ============================================
+    # ASSERT - Slot deve estar disponível (cache foi invalidado)
+    # ============================================
+    assert "09:00" in second_times, "09:00 deveria estar disponível após cancelamento (cache invalidado)"
