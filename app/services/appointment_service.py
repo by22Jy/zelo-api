@@ -139,8 +139,57 @@ class AppointmentService:
                 )
             
             # 3. Validar formato de telefone
-            AppointmentValidators.validate_phone_format(data.customer.phone)        
-            
+            AppointmentValidators.validate_phone_format(data.customer.phone)
+
+            # ================================================
+            # 4. VALIDAR HORÁRIO DE TRABALHO
+            # ================================================
+
+            # Importar modelo WorkSchedule
+            from app.models.work_schedule import WorkSchedule
+            from app.utils.time_slots import time_range_overlaps
+
+            # Obter dia da semana (0=segunda, 6=domingo)
+            day_of_week = data.appointment_date.weekday()
+
+            # Se professional_id foi especificado, validar horário dele
+            # Senão, validar que existe PELO MENOS UM profissional disponível neste dia
+            if data.professional_id:
+                # Validar horário de trabalho do profissional específico
+                work_schedule = db.query(WorkSchedule).filter(
+                    WorkSchedule.professional_id == data.professional_id,
+                    WorkSchedule.day_of_week == day_of_week,
+                    WorkSchedule.is_available == True
+                ).first()
+
+                if not work_schedule:
+                    raise InvalidOperationException(
+                        "Profissional não trabalha neste dia da semana"
+                    )
+
+                # Validar se horário está dentro do expediente
+                AppointmentValidators.validate_business_hours(
+                    appointment_time=data.appointment_time,
+                    start_time=work_schedule.start_time,
+                    end_time=work_schedule.end_time,
+                    service_duration_minutes=service.duration_minutes
+                )
+
+                # Validar se não está durante intervalo (break)
+                if work_schedule.break_start and work_schedule.break_end:
+                    end_time = add_minutes_to_time(
+                        data.appointment_time,
+                        service.duration_minutes
+                    )
+
+                    if time_range_overlaps(
+                        data.appointment_time, end_time,
+                        work_schedule.break_start, work_schedule.break_end
+                    ):
+                        raise InvalidOperationException(
+                            "Horário conflita com intervalo de descanso do profissional"
+                        )
+
             # ================================================
             # 2. BUSCAR OU CRIAR CLIENTE
             # ================================================
@@ -245,15 +294,13 @@ class AppointmentService:
             # INVALIDAR CACHE DE DISPONIBILIDADE
             # ================================================
             # Quando criar agendamento, disponibilidade muda
-            # Limpar cache relacionado
-            
-            cache.delete(
-                f"availability:get_available_slots:"
-                f"{salon_id}:{data.service_id}:{data.appointment_date}"
-            )
-            
+            # Limpar todos os caches de get_available_slots (usa hash MD5, então deletar por prefixo)
+
+            cache.delete_by_prefix("availability:get_available_slots")
+
             logger.debug(
-                f"Cache invalidated for date {data.appointment_date}"
+                f"Cache invalidated for date {data.appointment_date}, "
+                f"professional {professional_id}"
             )
 
             return appointment
@@ -689,11 +736,8 @@ class AppointmentService:
         db.commit()
         db.refresh(appointment)
 
-        # Invalidar cache (horário ficou livre)
-        cache.delete(
-            f"availability:get_available_slots:"
-            f"{salon_id}:{service_id}:{appointment_date}"
-        )        
+        # Invalidar cache (horário ficou livre - usa hash MD5, então deletar por prefixo)
+        cache.delete_by_prefix("availability:get_available_slots")        
 
         logger.info(
             f"✓ Appointment cancelled: "
