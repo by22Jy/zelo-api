@@ -79,7 +79,28 @@ def update_service(
 ):
     """
     Atualiza um serviço.
-    
+
+    Apenas OWNER ou ADMIN podem atualizar serviços.
+    """
+    service = ServiceService.update_service(
+        db,
+        service_id,
+        current_user.salon_id,
+        data
+    )
+    return service
+
+
+@router.patch("/{service_id}", response_model=ServiceResponse)
+def patch_service(
+    service_id: int,
+    data: ServiceUpdate,
+    current_user: Professional = Depends(get_current_active_admin_or_owner),
+    db: Session = Depends(get_db)
+):
+    """
+    Atualiza parcialmente um serviço (PATCH method).
+
     Apenas OWNER ou ADMIN podem atualizar serviços.
     """
     service = ServiceService.update_service(
