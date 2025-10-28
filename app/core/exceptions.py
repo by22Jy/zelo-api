@@ -295,19 +295,19 @@ class WorkScheduleNotFoundException(BaseException):
         super().__init__(self.message)
 
 
-class DuplicateScheduleException(BaseException):
+class DuplicateScheduleException(SalonAPIException):
     """
     Exceção lançada quando tenta criar horário duplicado para o mesmo dia.
-    
+
     Usage:
         raise DuplicateScheduleException()
         raise DuplicateScheduleException("Já existe horário para segunda-feira")
     """
     def __init__(self, message: str = "Já existe um horário cadastrado para este dia da semana"):
-        self.message = message
-        self.status_code = 409  # Conflict
-        self.error_code = "DUPLICATE_SCHEDULE"
-        super().__init__(self.message)
+        super().__init__(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=message
+        )
 
 
 class InvalidScheduleTimeException(BaseException):
