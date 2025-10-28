@@ -163,7 +163,7 @@ class AvailabilityService:
             all_slots = AvailabilityService._deduplicate_slots(all_slots)
         
         # Ordenar por horário
-        all_slots.sort(key=lambda x: x.time)
+        all_slots.sort(key=lambda x: x["time"])
         
         # Converter para TimeSlot schemas
         time_slots = [
