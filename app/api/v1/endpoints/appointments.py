@@ -14,6 +14,7 @@ Rotas:
 - PATCH /appointments/{appointment_id} - Atualizar agendamento
 - POST /appointments/{appointment_id}/cancel - Cancelar
 - PATCH /appointments/{appointment_id}/status - Atualizar status
+- PATCH /appointments/{appointment_id}/check-in - Fazer check-in
 - GET /appointments/stats - Estatísticas
 """
 
@@ -30,6 +31,7 @@ from app.schemas.appointment import (
     AppointmentUpdate,
     AppointmentStatusUpdate,
     AppointmentCancel,
+    AppointmentCheckIn,
     AppointmentResponse,
     AppointmentListResponse
 )
@@ -607,6 +609,104 @@ def update_appointment_status(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(e)
         )
+
+
+# ================================================
+# PATCH /appointments/{appointment_id}/check-in - Check-in
+# ================================================
+
+@router.patch(
+    "/{appointment_id}/check-in",
+    response_model=AppointmentResponse,
+    summary="Fazer check-in do agendamento",
+    description="""
+    Confirma o comparecimento do cliente e marca agendamento como COMPLETED.
+
+    **Validações:**
+    - Agendamento deve estar com status CONFIRMED
+    - Não permite check-in de agendamentos cancelados ou no-show
+    - Não permite check-in duplicado (já COMPLETED)
+    - Profissional só pode fazer check-in dos próprios agendamentos
+    - Check-in só é permitido 15 minutos antes do horário agendado
+
+    **Comportamento:**
+    - Altera status para COMPLETED
+    - Registra timestamp do check-in
+    - Registra qual profissional fez o check-in
+    - Permite adicionar observações opcionais
+
+    **Permissões:**
+    - PROFESSIONAL: Só pode fazer check-in dos próprios agendamentos
+    - ADMIN/OWNER: Pode fazer check-in de qualquer agendamento do salão
+    """
+)
+def check_in_appointment(
+    appointment_id: int,
+    data: AppointmentCheckIn,
+    current_user: Professional = Depends(get_current_professional),
+    db: Session = Depends(get_db)
+):
+    """
+    Fazer check-in de agendamento (confirmar comparecimento).
+
+    **Body esperado:**
+```json
+    {
+      "notes": "Cliente chegou no horário"  // Opcional
+    }
+```
+
+    **Exemplos:**
+
+    1. Check-in simples (sem observações):
+```json
+       {}
+```
+
+    2. Check-in com observação:
+```json
+       {"notes": "Cliente chegou 5 minutos atrasado"}
+```
+    """
+
+    # Verificar permissões
+    check_permission(current_user, [
+        ProfessionalRole.OWNER,
+        ProfessionalRole.ADMIN,
+        ProfessionalRole.PROFESSIONAL
+    ])
+
+    try:
+        # Fazer check-in
+        checked_in = AppointmentService.check_in_appointment(
+            db=db,
+            appointment_id=appointment_id,
+            salon_id=current_user.salon_id,
+            professional_id=current_user.id,
+            notes=data.notes
+        )
+
+        return checked_in
+
+    except Exception as e:
+        # Traduzir erro para HTTP status apropriado
+        error_msg = str(e)
+
+        if "não encontrado" in error_msg.lower():
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=error_msg
+            )
+        elif any(word in error_msg.lower() for word in ["não é possível", "só pode", "permissão"]):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=error_msg
+            )
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=error_msg
+            )
 
 
 # ================================================

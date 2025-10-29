@@ -34,6 +34,7 @@ from app.schemas.appointment import (
     AppointmentUpdate,
     AppointmentStatusUpdate,
     AppointmentCancel,
+    AppointmentCheckIn,
     CustomerBookingInfo
 )
 from app.services.availability_service import AvailabilityService
@@ -135,7 +136,7 @@ class AppointmentService:
                 AppointmentValidators.validate_minimum_advance_notice(
                     appointment_date=data.appointment_date,
                     appointment_time=data.appointment_time,
-                    min_booking_minutes=salon.min_booking_minutes
+                    min_booking_minutes=salon.min_booking_hours * 60
                 )
             
             # 3. Validar formato de telefone
@@ -786,9 +787,118 @@ class AppointmentService:
         
         db.commit()
         db.refresh(appointment)
-        
+
         return appointment
-    
+
+    # ================================================
+    # CHECK-IN DE AGENDAMENTO
+    # ================================================
+
+    @staticmethod
+    def check_in_appointment(
+        db: Session,
+        appointment_id: int,
+        salon_id: int,
+        professional_id: int,
+        notes: Optional[str] = None
+    ) -> Appointment:
+        """
+        Faz check-in de um agendamento (confirma comparecimento).
+
+        Valida que:
+        - Agendamento existe e pertence ao salão
+        - Status é CONFIRMED (não cancelado, no-show ou já concluído)
+        - Profissional autenticado é o profissional do agendamento
+        - Data/hora do agendamento já passou ou está próxima (margem de 15min)
+
+        Args:
+            db: Sessão do banco
+            appointment_id: ID do agendamento
+            salon_id: ID do salão (validação)
+            professional_id: ID do profissional que está fazendo check-in
+            notes: Observações opcionais sobre o check-in
+
+        Returns:
+            Appointment com status COMPLETED
+
+        Raises:
+            InvalidOperationException: Se não pode fazer check-in
+        """
+
+        logger.info(
+            f"Check-in appointment: "
+            f"id={appointment_id}, "
+            f"professional_id={professional_id}"
+        )
+
+        # Buscar agendamento
+        appointment = AppointmentService.get_appointment_by_id_or_fail(
+            db, appointment_id, salon_id
+        )
+
+        # Validar que profissional autenticado é o profissional do agendamento
+        if appointment.professional_id != professional_id:
+            raise InvalidOperationException(
+                "Você só pode fazer check-in dos seus próprios agendamentos"
+            )
+
+        # Validar status atual
+        if appointment.status == AppointmentStatus.CANCELLED:
+            raise InvalidOperationException(
+                "Não é possível fazer check-in de agendamento cancelado"
+            )
+
+        if appointment.status == AppointmentStatus.NO_SHOW:
+            raise InvalidOperationException(
+                "Não é possível fazer check-in de agendamento marcado como falta"
+            )
+
+        if appointment.status == AppointmentStatus.COMPLETED:
+            raise InvalidOperationException(
+                "Check-in já foi realizado para este agendamento"
+            )
+
+        # Validar data/hora - não permite check-in de agendamentos muito futuros
+        # Margem de 15 minutos antes do horário agendado
+        now = datetime.now(timezone.utc)
+        appointment_datetime = datetime.combine(
+            appointment.appointment_date,
+            appointment.appointment_time,
+            tzinfo=timezone.utc
+        )
+
+        # Permite check-in 15 minutos antes do horário agendado
+        earliest_checkin = appointment_datetime - timedelta(minutes=15)
+
+        if now < earliest_checkin:
+            raise InvalidOperationException(
+                f"Check-in só pode ser feito a partir de "
+                f"{earliest_checkin.strftime('%H:%M')} (15 minutos antes do horário agendado)"
+            )
+
+        # Atualizar status para COMPLETED
+        appointment.status = AppointmentStatus.COMPLETED
+        appointment.checked_in_at = now
+        appointment.checked_in_by_professional_id = professional_id
+
+        # Adicionar observação se fornecida
+        if notes:
+            if appointment.notes:
+                appointment.notes += f"\n\n[Check-in {now.strftime('%Y-%m-%d %H:%M')}] {notes}"
+            else:
+                appointment.notes = notes
+
+        db.commit()
+        db.refresh(appointment)
+
+        logger.info(
+            f"✓ Check-in completed: "
+            f"id={appointment_id}, "
+            f"professional_id={professional_id}"
+        )
+
+        return appointment
+
     # ================================================
     # MÉTODOS AUXILIARES PRIVADOS
     # ================================================
