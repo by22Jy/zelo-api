@@ -67,6 +67,10 @@ class Appointment(Base):
         cancellation_reason: Motivo do cancelamento (se aplicável)
         cancelled_at: Timestamp do cancelamento
         cancelled_by_professional_id: Profissional que cancelou (se foi o salão)
+        checked_in_at: Timestamp do check-in
+        checked_in_by_professional_id: Profissional que realizou o check-in
+        no_show_registered_at: Timestamp do registro de não comparecimento
+        no_show_registered_by_professional_id: Profissional que registrou o não comparecimento
         created_at: Data de criação do registro
         updated_at: Data da última atualização
     """
@@ -197,7 +201,41 @@ class Appointment(Base):
         nullable=True,
         comment="Profissional que cancelou (se foi o salão)"
     )
-    
+
+    # ============================================
+    # DADOS DE CHECK-IN
+    # ============================================
+
+    checked_in_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+        comment="Timestamp do check-in"
+    )
+
+    checked_in_by_professional_id: Mapped[int | None] = mapped_column(
+        Integer,
+        ForeignKey('professionals.id'),
+        nullable=True,
+        comment="Profissional que realizou o check-in"
+    )
+
+    # ============================================
+    # DADOS DE NO-SHOW
+    # ============================================
+
+    no_show_registered_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+        comment="Timestamp do registro de não comparecimento"
+    )
+
+    no_show_registered_by_professional_id: Mapped[int | None] = mapped_column(
+        Integer,
+        ForeignKey('professionals.id'),
+        nullable=True,
+        comment="Profissional que registrou o não comparecimento"
+    )
+
     # ============================================
     # TIMESTAMPS
     # ============================================
@@ -244,7 +282,17 @@ class Appointment(Base):
         "Professional",
         foreign_keys=[cancelled_by_professional_id]
     )
-    
+
+    checked_in_by: Mapped["Professional | None"] = relationship(
+        "Professional",
+        foreign_keys=[checked_in_by_professional_id]
+    )
+
+    no_show_registered_by: Mapped["Professional | None"] = relationship(
+        "Professional",
+        foreign_keys=[no_show_registered_by_professional_id]
+    )
+
     # ============================================
     # INDEXES COMPOSTOS PARA PERFORMANCE
     # ============================================

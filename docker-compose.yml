@@ -1,4 +1,7 @@
 services:
+  # ===============================================
+  # Banco de DESENVOLVIMENTO
+  # ===============================================
   postgres:
     image: postgres:15-alpine
     container_name: salon_postgres
@@ -17,6 +20,29 @@ services:
       timeout: 5s
       retries: 5
 
+  # ===============================================
+  # Banco de TESTES
+  # ===============================================
+  postgres-test:
+    image: postgres:15-alpine
+    container_name: salon_postgres_test
+    restart: always
+    environment:
+      POSTGRES_USER: salon_user
+      POSTGRES_PASSWORD: salon_password_dev
+      POSTGRES_DB: salon_db_test # ← Nome diferente!
+    ports:
+      - "5433:5432" # ← Porta diferente no HOST!
+    volumes:
+      - postgres_test_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U salon_user -d salon_db_test"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
 volumes:
   postgres_data:
+    driver: local
+  postgres_test_data: # ← Volume separado para testes
     driver: local

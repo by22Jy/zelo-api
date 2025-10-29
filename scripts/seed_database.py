@@ -7,10 +7,9 @@ Script para testar conexão com banco e criar dados de teste.
 ATUALIZADO: Usa bcrypt diretamente ao invés de passlib
 """
 
-from sqlalchemy.orm import Session
 from sqlalchemy import text
-from app.core.database import SessionLocal, engine
-from app.models import Base, Salon, Professional, ProfessionalRole
+from app.core.database import SessionLocal
+from app.models import Salon, Professional, ProfessionalRole
 
 # ✅ Importar do novo módulo security
 from app.core.security import hash_password, verify_password
@@ -92,7 +91,7 @@ def create_test_data():
         db.commit()
         
         print(f"✅ Profissional criado: ID={professional.id}, Email='{professional.email}'")
-        print(f"   Senha: senha123")
+        print("   Senha: senha123")
         print(f"   Role: {professional.role.value}")
         
         # ✅ Testar verificação de senha

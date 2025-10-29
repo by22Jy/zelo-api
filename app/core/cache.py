@@ -68,7 +68,15 @@ class SimpleCache:
         if key in self._cache:
             del self._cache[key]
             del self._expiry[key]
-    
+
+    def delete_by_prefix(self, prefix: str):
+        """Remove todos os valores do cache que começam com o prefixo."""
+        keys_to_delete = [k for k in self._cache.keys() if k.startswith(prefix)]
+        for key in keys_to_delete:
+            del self._cache[key]
+            if key in self._expiry:
+                del self._expiry[key]
+
     def clear(self):
         """Limpa todo o cache."""
         self._cache.clear()

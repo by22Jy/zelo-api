@@ -12,6 +12,7 @@ from typing import List, Dict, Any
 
 from app.models import Professional, Salon, ProfessionalRole
 from app.schemas.auth import RegisterRequest
+from app.schemas.salon import SalonCreate
 from app.core.security import hash_password, verify_password
 from app.core.exceptions import (
     InvalidCredentialsException,
@@ -21,6 +22,7 @@ from app.core.exceptions import (
     SalonInactiveException
 )
 from app.services.professional_service import ProfessionalService
+from app.services.salon_service import SalonService
 
 class AuthService:
     """Service para autenticação e autorização"""
@@ -58,15 +60,13 @@ class AuthService:
             raise ActiveOwnerExistsException(existing_owner.salon.name)
 
         try:
-            # 1. Criar salão
-            salon = Salon(
+            # 1. Criar salão usando SalonService (gera slug automaticamente)
+            salon_data = SalonCreate(
                 name=data.salon_name,
                 address=data.salon_address,
-                phone=data.salon_phone,
-                is_active=True
+                phone=data.salon_phone
             )
-            db.add(salon)
-            db.flush()  # Gera salon.id
+            salon = SalonService.create_salon(db, salon_data)
 
             # 2. Criar profissional OWNER
             password_hash = hash_password(data.password)

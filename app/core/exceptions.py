@@ -252,14 +252,14 @@ class DuplicateLinkException(SalonAPIException):
 class ActiveOwnerExistsException(SalonAPIException):
     """
     Profissional já é dono de outro salão ativo.
-    
+
     Usado em: Tentativa de criar segundo salão como owner
     Status: 400 BAD REQUEST
     """
     def __init__(self, salon_name: str):
         super().__init__(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Você já é dono do salão '{salon_name}'. Desative-o antes de criar um novo."
+            detail=f"Este email já está cadastrado como dono do salão '{salon_name}'. Desative-o antes de criar um novo."
         )
 
 
@@ -295,19 +295,19 @@ class WorkScheduleNotFoundException(BaseException):
         super().__init__(self.message)
 
 
-class DuplicateScheduleException(BaseException):
+class DuplicateScheduleException(SalonAPIException):
     """
     Exceção lançada quando tenta criar horário duplicado para o mesmo dia.
-    
+
     Usage:
         raise DuplicateScheduleException()
         raise DuplicateScheduleException("Já existe horário para segunda-feira")
     """
     def __init__(self, message: str = "Já existe um horário cadastrado para este dia da semana"):
-        self.message = message
-        self.status_code = 409  # Conflict
-        self.error_code = "DUPLICATE_SCHEDULE"
-        super().__init__(self.message)
+        super().__init__(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=message
+        )
 
 
 class InvalidScheduleTimeException(BaseException):

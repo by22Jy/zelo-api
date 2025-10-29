@@ -34,6 +34,7 @@ from app.schemas.appointment import (
     AppointmentUpdate,
     AppointmentStatusUpdate,
     AppointmentCancel,
+    AppointmentCheckIn,
     CustomerBookingInfo
 )
 from app.services.availability_service import AvailabilityService
@@ -135,12 +136,61 @@ class AppointmentService:
                 AppointmentValidators.validate_minimum_advance_notice(
                     appointment_date=data.appointment_date,
                     appointment_time=data.appointment_time,
-                    min_booking_minutes=salon.min_booking_minutes
+                    min_booking_minutes=salon.min_booking_hours * 60
                 )
             
             # 3. Validar formato de telefone
-            AppointmentValidators.validate_phone_format(data.customer.phone)        
-            
+            AppointmentValidators.validate_phone_format(data.customer.phone)
+
+            # ================================================
+            # 4. VALIDAR HORÁRIO DE TRABALHO
+            # ================================================
+
+            # Importar modelo WorkSchedule
+            from app.models.work_schedule import WorkSchedule
+            from app.utils.time_slots import time_range_overlaps
+
+            # Obter dia da semana (0=segunda, 6=domingo)
+            day_of_week = data.appointment_date.weekday()
+
+            # Se professional_id foi especificado, validar horário dele
+            # Senão, validar que existe PELO MENOS UM profissional disponível neste dia
+            if data.professional_id:
+                # Validar horário de trabalho do profissional específico
+                work_schedule = db.query(WorkSchedule).filter(
+                    WorkSchedule.professional_id == data.professional_id,
+                    WorkSchedule.day_of_week == day_of_week,
+                    WorkSchedule.is_available == True
+                ).first()
+
+                if not work_schedule:
+                    raise InvalidOperationException(
+                        "Profissional não trabalha neste dia da semana"
+                    )
+
+                # Validar se horário está dentro do expediente
+                AppointmentValidators.validate_business_hours(
+                    appointment_time=data.appointment_time,
+                    start_time=work_schedule.start_time,
+                    end_time=work_schedule.end_time,
+                    service_duration_minutes=service.duration_minutes
+                )
+
+                # Validar se não está durante intervalo (break)
+                if work_schedule.break_start and work_schedule.break_end:
+                    end_time = add_minutes_to_time(
+                        data.appointment_time,
+                        service.duration_minutes
+                    )
+
+                    if time_range_overlaps(
+                        data.appointment_time, end_time,
+                        work_schedule.break_start, work_schedule.break_end
+                    ):
+                        raise InvalidOperationException(
+                            "Horário conflita com intervalo de descanso do profissional"
+                        )
+
             # ================================================
             # 2. BUSCAR OU CRIAR CLIENTE
             # ================================================
@@ -245,15 +295,13 @@ class AppointmentService:
             # INVALIDAR CACHE DE DISPONIBILIDADE
             # ================================================
             # Quando criar agendamento, disponibilidade muda
-            # Limpar cache relacionado
-            
-            cache.delete(
-                f"availability:get_available_slots:"
-                f"{salon_id}:{data.service_id}:{data.appointment_date}"
-            )
-            
+            # Limpar todos os caches de get_available_slots (usa hash MD5, então deletar por prefixo)
+
+            cache.delete_by_prefix("availability:get_available_slots")
+
             logger.debug(
-                f"Cache invalidated for date {data.appointment_date}"
+                f"Cache invalidated for date {data.appointment_date}, "
+                f"professional {professional_id}"
             )
 
             return appointment
@@ -689,11 +737,8 @@ class AppointmentService:
         db.commit()
         db.refresh(appointment)
 
-        # Invalidar cache (horário ficou livre)
-        cache.delete(
-            f"availability:get_available_slots:"
-            f"{salon_id}:{service_id}:{appointment_date}"
-        )        
+        # Invalidar cache (horário ficou livre - usa hash MD5, então deletar por prefixo)
+        cache.delete_by_prefix("availability:get_available_slots")        
 
         logger.info(
             f"✓ Appointment cancelled: "
@@ -742,9 +787,216 @@ class AppointmentService:
         
         db.commit()
         db.refresh(appointment)
-        
+
         return appointment
-    
+
+    # ================================================
+    # CHECK-IN DE AGENDAMENTO
+    # ================================================
+
+    @staticmethod
+    def check_in_appointment(
+        db: Session,
+        appointment_id: int,
+        salon_id: int,
+        professional_id: int,
+        notes: Optional[str] = None
+    ) -> Appointment:
+        """
+        Faz check-in de um agendamento (confirma comparecimento).
+
+        Valida que:
+        - Agendamento existe e pertence ao salão
+        - Status é CONFIRMED (não cancelado, no-show ou já concluído)
+        - Profissional autenticado é o profissional do agendamento
+        - Data/hora do agendamento já passou ou está próxima (margem de 15min)
+
+        Args:
+            db: Sessão do banco
+            appointment_id: ID do agendamento
+            salon_id: ID do salão (validação)
+            professional_id: ID do profissional que está fazendo check-in
+            notes: Observações opcionais sobre o check-in
+
+        Returns:
+            Appointment com status COMPLETED
+
+        Raises:
+            InvalidOperationException: Se não pode fazer check-in
+        """
+
+        logger.info(
+            f"Check-in appointment: "
+            f"id={appointment_id}, "
+            f"professional_id={professional_id}"
+        )
+
+        # Buscar agendamento
+        appointment = AppointmentService.get_appointment_by_id_or_fail(
+            db, appointment_id, salon_id
+        )
+
+        # Validar que profissional autenticado é o profissional do agendamento
+        if appointment.professional_id != professional_id:
+            raise InvalidOperationException(
+                "Você só pode fazer check-in dos seus próprios agendamentos"
+            )
+
+        # Validar status atual
+        if appointment.status == AppointmentStatus.CANCELLED:
+            raise InvalidOperationException(
+                "Não é possível fazer check-in de agendamento cancelado"
+            )
+
+        if appointment.status == AppointmentStatus.NO_SHOW:
+            raise InvalidOperationException(
+                "Não é possível fazer check-in de agendamento marcado como falta"
+            )
+
+        if appointment.status == AppointmentStatus.COMPLETED:
+            raise InvalidOperationException(
+                "Check-in já foi realizado para este agendamento"
+            )
+
+        # Validar data/hora - não permite check-in de agendamentos muito futuros
+        # Margem de 15 minutos antes do horário agendado
+        now = datetime.now(timezone.utc)
+        appointment_datetime = datetime.combine(
+            appointment.appointment_date,
+            appointment.appointment_time,
+            tzinfo=timezone.utc
+        )
+
+        # Permite check-in 15 minutos antes do horário agendado
+        earliest_checkin = appointment_datetime - timedelta(minutes=15)
+
+        if now < earliest_checkin:
+            raise InvalidOperationException(
+                f"Check-in só pode ser feito a partir de "
+                f"{earliest_checkin.strftime('%H:%M')} (15 minutos antes do horário agendado)"
+            )
+
+        # Atualizar status para COMPLETED
+        appointment.status = AppointmentStatus.COMPLETED
+        appointment.checked_in_at = now
+        appointment.checked_in_by_professional_id = professional_id
+
+        # Adicionar observação se fornecida
+        if notes:
+            if appointment.notes:
+                appointment.notes += f"\n\n[Check-in {now.strftime('%Y-%m-%d %H:%M')}] {notes}"
+            else:
+                appointment.notes = notes
+
+        db.commit()
+        db.refresh(appointment)
+
+        logger.info(
+            f"✓ Check-in completed: "
+            f"id={appointment_id}, "
+            f"professional_id={professional_id}"
+        )
+
+        return appointment
+
+    @staticmethod
+    def register_no_show(
+        db: Session,
+        appointment_id: int,
+        salon_id: int,
+        professional_id: int,
+        professional_role: str,
+        notes: Optional[str] = None
+    ) -> Appointment:
+        """
+        Registra não comparecimento (no-show) de um agendamento.
+
+        Valida que:
+        - Agendamento existe e pertence ao salão
+        - Status é CONFIRMED (não cancelado, no-show ou já concluído)
+        - Profissional autenticado é o profissional do agendamento OU
+          é ADMIN/OWNER (podem marcar qualquer agendamento)
+        - Sem validação de tempo (pode registrar a qualquer momento)
+
+        Args:
+            db: Sessão do banco
+            appointment_id: ID do agendamento
+            salon_id: ID do salão (validação)
+            professional_id: ID do profissional que está registrando
+            professional_role: Role do profissional (PROFESSIONAL, ADMIN, OWNER)
+            notes: Observações opcionais sobre o não comparecimento
+
+        Returns:
+            Appointment com status NO_SHOW
+
+        Raises:
+            InvalidOperationException: Se não pode registrar no-show
+        """
+
+        logger.info(
+            f"Registering no-show: "
+            f"id={appointment_id}, "
+            f"professional_id={professional_id}, "
+            f"role={professional_role}"
+        )
+
+        # Buscar agendamento
+        appointment = AppointmentService.get_appointment_by_id_or_fail(
+            db, appointment_id, salon_id
+        )
+
+        # Validar permissões:
+        # - PROFESSIONAL: só pode marcar seus próprios agendamentos
+        # - ADMIN/OWNER: podem marcar qualquer agendamento
+        if professional_role == "PROFESSIONAL":
+            if appointment.professional_id != professional_id:
+                raise InvalidOperationException(
+                    "Você só pode registrar no-show dos seus próprios agendamentos"
+                )
+        # ADMIN e OWNER podem marcar qualquer agendamento (sem validação adicional)
+
+        # Validar status atual
+        if appointment.status == AppointmentStatus.CANCELLED:
+            raise InvalidOperationException(
+                "Não é possível registrar no-show de agendamento cancelado"
+            )
+
+        if appointment.status == AppointmentStatus.NO_SHOW:
+            raise InvalidOperationException(
+                "Este agendamento já está marcado como não comparecimento"
+            )
+
+        if appointment.status == AppointmentStatus.COMPLETED:
+            raise InvalidOperationException(
+                "Não é possível registrar no-show de agendamento já concluído"
+            )
+
+        # Sem validação de tempo - pode registrar a qualquer momento
+
+        # Atualizar status para NO_SHOW
+        now = datetime.now(timezone.utc)
+        appointment.status = AppointmentStatus.NO_SHOW
+        appointment.no_show_registered_at = now
+        appointment.no_show_registered_by_professional_id = professional_id
+
+        # Adicionar observação se fornecida
+        if notes:
+            if appointment.notes:
+                appointment.notes += f"\n\n[No-show {now.strftime('%Y-%m-%d %H:%M')}] {notes}"
+            else:
+                appointment.notes = notes
+
+        db.commit()
+        db.refresh(appointment)
+
+        logger.info(
+            f"✓ No-show registered: "
+            f"id={appointment_id}, "
+            f"professional_id={professional_id}"
+        )
+
+        return appointment
+
     # ================================================
     # MÉTODOS AUXILIARES PRIVADOS
     # ================================================

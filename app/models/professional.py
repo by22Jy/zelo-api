@@ -112,6 +112,7 @@ class Professional(Base):
 
     appointments: Mapped[list["Appointment"]] = relationship(
         "Appointment",
+        foreign_keys="[Appointment.professional_id]", 
         back_populates="professional"
     )
     

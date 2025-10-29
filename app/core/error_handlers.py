@@ -43,7 +43,7 @@ async def salon_api_exception_handler(
         status_code=exc.status_code,
         content={
             "error": exc.__class__.__name__,
-            "message": exc.detail,
+            "detail": exc.detail,
             "status_code": exc.status_code
         }
     )
@@ -74,11 +74,9 @@ async def validation_exception_handler(
     )
     
     return JSONResponse(
-        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         content={
-            "error": "ValidationError",
-            "message": "Dados inválidos na requisição",
-            "details": errors
+            "detail": errors
         }
     )
 

@@ -14,6 +14,8 @@ Rotas:
 - PATCH /appointments/{appointment_id} - Atualizar agendamento
 - POST /appointments/{appointment_id}/cancel - Cancelar
 - PATCH /appointments/{appointment_id}/status - Atualizar status
+- PATCH /appointments/{appointment_id}/check-in - Fazer check-in
+- PATCH /appointments/{appointment_id}/no-show - Registrar não comparecimento
 - GET /appointments/stats - Estatísticas
 """
 
@@ -30,6 +32,8 @@ from app.schemas.appointment import (
     AppointmentUpdate,
     AppointmentStatusUpdate,
     AppointmentCancel,
+    AppointmentCheckIn,
+    AppointmentNoShow,
     AppointmentResponse,
     AppointmentListResponse
 )
@@ -607,6 +611,200 @@ def update_appointment_status(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(e)
         )
+
+
+# ================================================
+# PATCH /appointments/{appointment_id}/check-in - Check-in
+# ================================================
+
+@router.patch(
+    "/{appointment_id}/check-in",
+    response_model=AppointmentResponse,
+    summary="Fazer check-in do agendamento",
+    description="""
+    Confirma o comparecimento do cliente e marca agendamento como COMPLETED.
+
+    **Validações:**
+    - Agendamento deve estar com status CONFIRMED
+    - Não permite check-in de agendamentos cancelados ou no-show
+    - Não permite check-in duplicado (já COMPLETED)
+    - Profissional só pode fazer check-in dos próprios agendamentos
+    - Check-in só é permitido 15 minutos antes do horário agendado
+
+    **Comportamento:**
+    - Altera status para COMPLETED
+    - Registra timestamp do check-in
+    - Registra qual profissional fez o check-in
+    - Permite adicionar observações opcionais
+
+    **Permissões:**
+    - PROFESSIONAL: Só pode fazer check-in dos próprios agendamentos
+    - ADMIN/OWNER: Pode fazer check-in de qualquer agendamento do salão
+    """
+)
+def check_in_appointment(
+    appointment_id: int,
+    data: AppointmentCheckIn,
+    current_user: Professional = Depends(get_current_professional),
+    db: Session = Depends(get_db)
+):
+    """
+    Fazer check-in de agendamento (confirmar comparecimento).
+
+    **Body esperado:**
+```json
+    {
+      "notes": "Cliente chegou no horário"  // Opcional
+    }
+```
+
+    **Exemplos:**
+
+    1. Check-in simples (sem observações):
+```json
+       {}
+```
+
+    2. Check-in com observação:
+```json
+       {"notes": "Cliente chegou 5 minutos atrasado"}
+```
+    """
+
+    # Verificar permissões
+    check_permission(current_user, [
+        ProfessionalRole.OWNER,
+        ProfessionalRole.ADMIN,
+        ProfessionalRole.PROFESSIONAL
+    ])
+
+    try:
+        # Fazer check-in
+        checked_in = AppointmentService.check_in_appointment(
+            db=db,
+            appointment_id=appointment_id,
+            salon_id=current_user.salon_id,
+            professional_id=current_user.id,
+            notes=data.notes
+        )
+
+        return checked_in
+
+    except Exception as e:
+        # Traduzir erro para HTTP status apropriado
+        error_msg = str(e)
+
+        if "não encontrado" in error_msg.lower():
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=error_msg
+            )
+        elif any(word in error_msg.lower() for word in ["não é possível", "só pode", "permissão", "já está marcado"]):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=error_msg
+            )
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=error_msg
+            )
+
+
+@router.patch(
+    "/{appointment_id}/no-show",
+    response_model=AppointmentResponse,
+    summary="Registrar não comparecimento (no-show)",
+    description="""
+    Registra que o cliente não compareceu ao agendamento.
+
+    **Validações:**
+    - Agendamento deve estar com status CONFIRMED
+    - Não permite registrar no-show de agendamentos cancelados ou já concluídos
+    - Não permite registrar no-show duplicado (já NO_SHOW)
+    - PROFESSIONAL só pode registrar no-show dos próprios agendamentos
+    - ADMIN/OWNER podem registrar no-show de qualquer agendamento
+    - Sem validação de tempo (pode registrar a qualquer momento)
+
+    **Comportamento:**
+    - Altera status para NO_SHOW
+    - Registra timestamp do registro
+    - Registra qual profissional fez o registro
+    - Permite adicionar observações opcionais
+
+    **Permissões:**
+    - PROFESSIONAL: Só pode registrar no-show dos próprios agendamentos
+    - ADMIN/OWNER: Podem registrar no-show de qualquer agendamento do salão
+    """
+)
+def register_no_show_appointment(
+    appointment_id: int,
+    data: AppointmentNoShow,
+    current_user: Professional = Depends(get_current_professional),
+    db: Session = Depends(get_db)
+):
+    """
+    Registrar não comparecimento de agendamento.
+
+    **Body esperado:**
+```json
+    {
+      "notes": "Cliente não compareceu e não avisou"  // Opcional
+    }
+```
+
+    **Exemplos:**
+
+    1. No-show simples (sem observações):
+```json
+       {}
+```
+
+    2. No-show com observação:
+```json
+       {"notes": "Cliente não atendeu ligações de confirmação"}
+```
+    """
+
+    # Verificar permissões
+    check_permission(current_user, [
+        ProfessionalRole.OWNER,
+        ProfessionalRole.ADMIN,
+        ProfessionalRole.PROFESSIONAL
+    ])
+
+    try:
+        # Registrar no-show
+        no_show_registered = AppointmentService.register_no_show(
+            db=db,
+            appointment_id=appointment_id,
+            salon_id=current_user.salon_id,
+            professional_id=current_user.id,
+            professional_role=current_user.role.value,
+            notes=data.notes
+        )
+
+        return no_show_registered
+
+    except Exception as e:
+        # Traduzir erro para HTTP status apropriado
+        error_msg = str(e)
+
+        if "não encontrado" in error_msg.lower():
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=error_msg
+            )
+        elif any(word in error_msg.lower() for word in ["não é possível", "só pode", "permissão", "já está marcado"]):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=error_msg
+            )
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=error_msg
+            )
 
 
 # ================================================

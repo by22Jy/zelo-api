@@ -271,7 +271,7 @@ def calculate_availability(
             db=db,
             salon_id=salon.id,
             service_id=data.service_id,
-            target_date=data.date,
+            target_date=data.appointment_date,
             professional_id=data.professional_id
         )
         

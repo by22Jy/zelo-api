@@ -8,10 +8,11 @@ from fastapi import APIRouter
 
 from app.api.v1.endpoints import (
     health,
-    auth, 
-    customers, 
-    professionals, 
-    salons, 
+    auth,
+    customers,
+    professionals,
+    salons,
+    services,
     work_schedules,
     public_booking,
     appointments
@@ -23,6 +24,7 @@ api_router.include_router(health.router)
 api_router.include_router(auth.router)
 api_router.include_router(professionals.router)
 api_router.include_router(salons.router)
+api_router.include_router(services.router)
 api_router.include_router(customers.router)
 api_router.include_router(work_schedules.router)
 api_router.include_router(public_booking.router)

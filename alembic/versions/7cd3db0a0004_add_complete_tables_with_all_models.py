@@ -84,6 +84,7 @@ def downgrade() -> None:
     op.drop_index(op.f('ix_professionals_id'), table_name='professionals')
     op.drop_index(op.f('ix_professionals_email'), table_name='professionals')
     op.drop_table('professionals')
+    op.execute('DROP TYPE IF EXISTS professionalrole')
     op.drop_index(op.f('ix_salons_id'), table_name='salons')
     op.drop_table('salons')
     # ### end Alembic commands ###
