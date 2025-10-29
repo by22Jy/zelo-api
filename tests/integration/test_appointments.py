@@ -3173,3 +3173,496 @@ def test_check_in_without_notes(client, test_db):
     assert checkin_response.status_code == status.HTTP_200_OK
     assert checkin_response.json()["status"] == "COMPLETED"
     assert checkin_response.json()["checked_in_at"] is not None
+
+
+# ================================================
+# CENÁRIO 3.2: REGISTRO DE NÃO COMPARECIMENTO (NO-SHOW)
+# ================================================
+
+def test_register_no_show_scenario_3_2_complete_flow(client, test_db):
+    """
+    Cenário 3.2: Registro de não comparecimento (no-show)
+
+    Testa o fluxo completo de registro de no-show:
+    1. Criar agendamento CONFIRMED
+    2. Registrar no-show via PATCH /appointments/{id}/no-show
+    3. Verificar response 200 OK
+    4. Verificar status = NO_SHOW no banco
+    5. Verificar timestamps de no-show registrados
+    """
+
+    # ============================================
+    # SETUP
+    # ============================================
+    setup = create_appointment_setup(
+        client,
+        test_db,
+        target_day_of_week=0,
+        service_duration=30
+    )
+
+    # ============================================
+    # STEP 1: Criar agendamento
+    # ============================================
+    appointment_data = {
+        "service_id": setup["service_id"],
+        "appointment_date": setup["target_date"].isoformat(),
+        "appointment_time": "10:00:00",
+        "customer": {
+            "name": "Cliente No-Show",
+            "phone": "(41) 98888-5001",
+            "email": "cliente_noshow@test.com"
+        }
+    }
+
+    create_response = client.post(
+        f"/api/v1/public/salon/{setup['salon_slug']}/appointments",
+        json=appointment_data
+    )
+
+    assert create_response.status_code == status.HTTP_201_CREATED
+    appointment_id = create_response.json()["id"]
+    assert create_response.json()["status"] == "CONFIRMED"
+
+    # ============================================
+    # STEP 2: Registrar no-show
+    # ============================================
+    no_show_data = {
+        "notes": "Cliente não compareceu e não avisou"
+    }
+
+    no_show_response = client.patch(
+        f"/api/v1/appointments/{appointment_id}/no-show",
+        json=no_show_data,
+        headers=setup["headers"]
+    )
+
+    # ============================================
+    # ASSERT - Response 200 OK
+    # ============================================
+    assert no_show_response.status_code == status.HTTP_200_OK
+    response_data = no_show_response.json()
+    assert response_data["status"] == "NO_SHOW"
+    assert response_data["no_show_registered_at"] is not None
+    assert response_data["no_show_registered_by_professional_id"] == setup["professional_id"]
+    assert "Cliente não compareceu e não avisou" in response_data["notes"]
+
+    # ============================================
+    # ASSERT - Database verification
+    # ============================================
+    from app.models import Appointment, AppointmentStatus
+
+    appointment = test_db.query(Appointment).filter(
+        Appointment.id == appointment_id
+    ).first()
+
+    assert appointment.status == AppointmentStatus.NO_SHOW
+    assert appointment.no_show_registered_at is not None
+    assert appointment.no_show_registered_by_professional_id == setup["professional_id"]
+    assert "Cliente não compareceu e não avisou" in appointment.notes
+
+
+def test_no_show_requires_authentication(client, test_db):
+    """
+    Testa que registro de no-show requer autenticação.
+
+    Deve retornar 401 Unauthorized se tentar sem token.
+    """
+
+    # ============================================
+    # SETUP
+    # ============================================
+    setup = create_appointment_setup(client, test_db)
+
+    # Criar agendamento
+    appointment_data = {
+        "service_id": setup["service_id"],
+        "appointment_date": setup["target_date"].isoformat(),
+        "appointment_time": "10:00:00",
+        "customer": {
+            "name": "Cliente Teste",
+            "phone": "(41) 98888-5002"
+        }
+    }
+
+    create_response = client.post(
+        f"/api/v1/public/salon/{setup['salon_slug']}/appointments",
+        json=appointment_data
+    )
+    appointment_id = create_response.json()["id"]
+
+    # ============================================
+    # ACT - Tentar registrar no-show SEM autenticação
+    # ============================================
+    no_show_response = client.patch(
+        f"/api/v1/appointments/{appointment_id}/no-show",
+        json={}
+        # SEM headers de autenticação
+    )
+
+    # ============================================
+    # ASSERT
+    # ============================================
+    assert no_show_response.status_code == status.HTTP_401_UNAUTHORIZED
+
+
+def test_cannot_register_no_show_for_cancelled_appointment(client, test_db):
+    """
+    Testa que não é possível registrar no-show de agendamento cancelado.
+
+    Deve retornar 403 Forbidden com mensagem apropriada.
+    """
+
+    # ============================================
+    # SETUP
+    # ============================================
+    setup = create_appointment_setup(client, test_db)
+
+    # Criar agendamento
+    appointment_data = {
+        "service_id": setup["service_id"],
+        "appointment_date": setup["target_date"].isoformat(),
+        "appointment_time": "10:00:00",
+        "customer": {
+            "name": "Cliente Cancelado",
+            "phone": "(41) 98888-5003"
+        }
+    }
+
+    create_response = client.post(
+        f"/api/v1/public/salon/{setup['salon_slug']}/appointments",
+        json=appointment_data
+    )
+    appointment_id = create_response.json()["id"]
+
+    # Cancelar agendamento
+    cancel_data = {
+        "cancellation_reason": "Cliente solicitou cancelamento"
+    }
+
+    client.post(
+        f"/api/v1/appointments/{appointment_id}/cancel",
+        json=cancel_data,
+        headers=setup["headers"]
+    )
+
+    # ============================================
+    # ACT - Tentar registrar no-show de agendamento cancelado
+    # ============================================
+    no_show_response = client.patch(
+        f"/api/v1/appointments/{appointment_id}/no-show",
+        json={},
+        headers=setup["headers"]
+    )
+
+    # ============================================
+    # ASSERT
+    # ============================================
+    assert no_show_response.status_code == status.HTTP_403_FORBIDDEN
+    assert "cancelado" in no_show_response.json()["detail"].lower()
+
+
+def test_cannot_register_no_show_for_completed_appointment(client, test_db):
+    """
+    Testa que não é possível registrar no-show de agendamento já concluído.
+
+    Deve retornar 403 Forbidden com mensagem apropriada.
+    """
+
+    # ============================================
+    # SETUP
+    # ============================================
+    from datetime import date, timedelta, time as datetime_time
+
+    setup = create_appointment_setup(client, test_db)
+
+    # Criar agendamento
+    appointment_data = {
+        "service_id": setup["service_id"],
+        "appointment_date": setup["target_date"].isoformat(),
+        "appointment_time": "10:00:00",
+        "customer": {
+            "name": "Cliente Concluído",
+            "phone": "(41) 98888-5004"
+        }
+    }
+
+    create_response = client.post(
+        f"/api/v1/public/salon/{setup['salon_slug']}/appointments",
+        json=appointment_data
+    )
+    appointment_id = create_response.json()["id"]
+
+    # HACK: Alterar data para ontem (permitir check-in)
+    from app.models import Appointment
+
+    yesterday = date.today() - timedelta(days=1)
+    appointment = test_db.query(Appointment).filter(Appointment.id == appointment_id).first()
+    appointment.appointment_date = yesterday
+    appointment.appointment_time = datetime_time(10, 0)
+    test_db.commit()
+
+    # Fazer check-in (marcar como COMPLETED)
+    client.patch(
+        f"/api/v1/appointments/{appointment_id}/check-in",
+        json={},
+        headers=setup["headers"]
+    )
+
+    # ============================================
+    # ACT - Tentar registrar no-show de agendamento concluído
+    # ============================================
+    no_show_response = client.patch(
+        f"/api/v1/appointments/{appointment_id}/no-show",
+        json={},
+        headers=setup["headers"]
+    )
+
+    # ============================================
+    # ASSERT
+    # ============================================
+    assert no_show_response.status_code == status.HTTP_403_FORBIDDEN
+    assert "concluído" in no_show_response.json()["detail"].lower()
+
+
+def test_cannot_register_no_show_already_marked(client, test_db):
+    """
+    Testa que não é possível registrar no-show duplicado.
+
+    Deve retornar 403 Forbidden se já está marcado como NO_SHOW.
+    """
+
+    # ============================================
+    # SETUP
+    # ============================================
+    setup = create_appointment_setup(client, test_db)
+
+    # Criar agendamento
+    appointment_data = {
+        "service_id": setup["service_id"],
+        "appointment_date": setup["target_date"].isoformat(),
+        "appointment_time": "10:00:00",
+        "customer": {
+            "name": "Cliente Duplicado",
+            "phone": "(41) 98888-5005"
+        }
+    }
+
+    create_response = client.post(
+        f"/api/v1/public/salon/{setup['salon_slug']}/appointments",
+        json=appointment_data
+    )
+    appointment_id = create_response.json()["id"]
+
+    # Registrar no-show primeira vez
+    client.patch(
+        f"/api/v1/appointments/{appointment_id}/no-show",
+        json={"notes": "Primeira marcação"},
+        headers=setup["headers"]
+    )
+
+    # ============================================
+    # ACT - Tentar registrar no-show novamente
+    # ============================================
+    no_show_response = client.patch(
+        f"/api/v1/appointments/{appointment_id}/no-show",
+        json={"notes": "Segunda marcação"},
+        headers=setup["headers"]
+    )
+
+    # ============================================
+    # ASSERT
+    # ============================================
+    assert no_show_response.status_code == status.HTTP_403_FORBIDDEN
+    assert "já está marcado" in no_show_response.json()["detail"].lower()
+
+
+def test_register_no_show_professional_can_only_mark_own(client, test_db):
+    """
+    Testa que PROFESSIONAL só pode registrar no-show dos próprios agendamentos.
+
+    Deve retornar 403 Forbidden se tentar marcar agendamento de outro profissional.
+    """
+
+    # ============================================
+    # SETUP - Criar dois profissionais
+    # ============================================
+    setup = create_appointment_setup(client, test_db)
+
+    # Criar segundo profissional
+    from app.models import Professional, ProfessionalRole
+    from app.core.security import hash_password
+
+    second_professional = Professional(
+        salon_id=setup["salon_id"],
+        name="Segundo Profissional",
+        email="segundo.prof@test.com",
+        role=ProfessionalRole.PROFESSIONAL,
+        password_hash=hash_password("senha123"),
+        is_active=True
+    )
+    test_db.add(second_professional)
+    test_db.commit()
+    test_db.refresh(second_professional)
+
+    # Login do segundo profissional
+    login_response = client.post(
+        "/api/v1/auth/login",
+        json={
+            "email": "segundo.prof@test.com",
+            "password": "senha123"
+        }
+    )
+    second_token = login_response.json()["access_token"]
+    second_headers = {"Authorization": f"Bearer {second_token}"}
+
+    # Criar agendamento para o PRIMEIRO profissional
+    appointment_data = {
+        "service_id": setup["service_id"],
+        "appointment_date": setup["target_date"].isoformat(),
+        "appointment_time": "10:00:00",
+        "customer": {
+            "name": "Cliente Outro Prof",
+            "phone": "(41) 98888-5006"
+        }
+    }
+
+    create_response = client.post(
+        f"/api/v1/public/salon/{setup['salon_slug']}/appointments",
+        json=appointment_data
+    )
+    appointment_id = create_response.json()["id"]
+
+    # ============================================
+    # ACT - SEGUNDO profissional tenta registrar no-show do PRIMEIRO
+    # ============================================
+    no_show_response = client.patch(
+        f"/api/v1/appointments/{appointment_id}/no-show",
+        json={},
+        headers=second_headers
+    )
+
+    # ============================================
+    # ASSERT
+    # ============================================
+    assert no_show_response.status_code == status.HTTP_403_FORBIDDEN
+    assert "próprios agendamentos" in no_show_response.json()["detail"].lower()
+
+
+def test_register_no_show_admin_can_mark_any(client, test_db):
+    """
+    Testa que ADMIN/OWNER podem registrar no-show de qualquer agendamento.
+
+    Deve retornar 200 OK mesmo que não seja o profissional do agendamento.
+    """
+
+    # ============================================
+    # SETUP - Usar create_appointment_setup e criar um ADMIN
+    # ============================================
+    setup = create_appointment_setup(client, test_db)
+
+    # Criar um ADMIN no mesmo salão
+    from app.models import Professional, ProfessionalRole
+    from app.core.security import hash_password
+
+    admin = Professional(
+        salon_id=setup["salon_id"],
+        name="Admin User",
+        email="admin.noshow@test.com",
+        role=ProfessionalRole.ADMIN,
+        password_hash=hash_password("admin123"),
+        is_active=True
+    )
+    test_db.add(admin)
+    test_db.commit()
+    test_db.refresh(admin)
+
+    # Login do admin
+    login_response = client.post(
+        "/api/v1/auth/login",
+        json={
+            "email": "admin.noshow@test.com",
+            "password": "admin123"
+        }
+    )
+    admin_token = login_response.json()["access_token"]
+    admin_headers = {"Authorization": f"Bearer {admin_token}"}
+
+    # Criar agendamento para o PROFESSIONAL (do setup)
+    appointment_data = {
+        "service_id": setup["service_id"],
+        "appointment_date": setup["target_date"].isoformat(),
+        "appointment_time": "10:00:00",
+        "customer": {
+            "name": "Cliente Admin Test",
+            "phone": "(41) 98888-5007"
+        }
+    }
+
+    create_response = client.post(
+        f"/api/v1/public/salon/{setup['salon_slug']}/appointments",
+        json=appointment_data
+    )
+    appointment_id = create_response.json()["id"]
+
+    # ============================================
+    # ACT - ADMIN registra no-show de agendamento do PROFESSIONAL
+    # ============================================
+    no_show_response = client.patch(
+        f"/api/v1/appointments/{appointment_id}/no-show",
+        json={"notes": "Admin marcou como no-show"},
+        headers=admin_headers
+    )
+
+    # ============================================
+    # ASSERT
+    # ============================================
+    assert no_show_response.status_code == status.HTTP_200_OK
+    assert no_show_response.json()["status"] == "NO_SHOW"
+    assert no_show_response.json()["no_show_registered_by_professional_id"] == admin.id
+
+
+def test_register_no_show_without_notes(client, test_db):
+    """
+    Testa registro de no-show simples sem observações.
+
+    Campo notes é opcional.
+    """
+
+    # ============================================
+    # SETUP
+    # ============================================
+    setup = create_appointment_setup(client, test_db)
+
+    # Criar agendamento
+    appointment_data = {
+        "service_id": setup["service_id"],
+        "appointment_date": setup["target_date"].isoformat(),
+        "appointment_time": "10:00:00",
+        "customer": {
+            "name": "Cliente Simples",
+            "phone": "(41) 98888-5008"
+        }
+    }
+
+    create_response = client.post(
+        f"/api/v1/public/salon/{setup['salon_slug']}/appointments",
+        json=appointment_data
+    )
+    appointment_id = create_response.json()["id"]
+
+    # ============================================
+    # ACT - Registrar no-show sem notas
+    # ============================================
+    no_show_response = client.patch(
+        f"/api/v1/appointments/{appointment_id}/no-show",
+        json={},  # Sem campo notes
+        headers=setup["headers"]
+    )
+
+    # ============================================
+    # ASSERT
+    # ============================================
+    assert no_show_response.status_code == status.HTTP_200_OK
+    assert no_show_response.json()["status"] == "NO_SHOW"
+    assert no_show_response.json()["no_show_registered_at"] is not None
