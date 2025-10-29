@@ -899,6 +899,104 @@ class AppointmentService:
 
         return appointment
 
+    @staticmethod
+    def register_no_show(
+        db: Session,
+        appointment_id: int,
+        salon_id: int,
+        professional_id: int,
+        professional_role: str,
+        notes: Optional[str] = None
+    ) -> Appointment:
+        """
+        Registra não comparecimento (no-show) de um agendamento.
+
+        Valida que:
+        - Agendamento existe e pertence ao salão
+        - Status é CONFIRMED (não cancelado, no-show ou já concluído)
+        - Profissional autenticado é o profissional do agendamento OU
+          é ADMIN/OWNER (podem marcar qualquer agendamento)
+        - Sem validação de tempo (pode registrar a qualquer momento)
+
+        Args:
+            db: Sessão do banco
+            appointment_id: ID do agendamento
+            salon_id: ID do salão (validação)
+            professional_id: ID do profissional que está registrando
+            professional_role: Role do profissional (PROFESSIONAL, ADMIN, OWNER)
+            notes: Observações opcionais sobre o não comparecimento
+
+        Returns:
+            Appointment com status NO_SHOW
+
+        Raises:
+            InvalidOperationException: Se não pode registrar no-show
+        """
+
+        logger.info(
+            f"Registering no-show: "
+            f"id={appointment_id}, "
+            f"professional_id={professional_id}, "
+            f"role={professional_role}"
+        )
+
+        # Buscar agendamento
+        appointment = AppointmentService.get_appointment_by_id_or_fail(
+            db, appointment_id, salon_id
+        )
+
+        # Validar permissões:
+        # - PROFESSIONAL: só pode marcar seus próprios agendamentos
+        # - ADMIN/OWNER: podem marcar qualquer agendamento
+        if professional_role == "PROFESSIONAL":
+            if appointment.professional_id != professional_id:
+                raise InvalidOperationException(
+                    "Você só pode registrar no-show dos seus próprios agendamentos"
+                )
+        # ADMIN e OWNER podem marcar qualquer agendamento (sem validação adicional)
+
+        # Validar status atual
+        if appointment.status == AppointmentStatus.CANCELLED:
+            raise InvalidOperationException(
+                "Não é possível registrar no-show de agendamento cancelado"
+            )
+
+        if appointment.status == AppointmentStatus.NO_SHOW:
+            raise InvalidOperationException(
+                "Este agendamento já está marcado como não comparecimento"
+            )
+
+        if appointment.status == AppointmentStatus.COMPLETED:
+            raise InvalidOperationException(
+                "Não é possível registrar no-show de agendamento já concluído"
+            )
+
+        # Sem validação de tempo - pode registrar a qualquer momento
+
+        # Atualizar status para NO_SHOW
+        now = datetime.now(timezone.utc)
+        appointment.status = AppointmentStatus.NO_SHOW
+        appointment.no_show_registered_at = now
+        appointment.no_show_registered_by_professional_id = professional_id
+
+        # Adicionar observação se fornecida
+        if notes:
+            if appointment.notes:
+                appointment.notes += f"\n\n[No-show {now.strftime('%Y-%m-%d %H:%M')}] {notes}"
+            else:
+                appointment.notes = notes
+
+        db.commit()
+        db.refresh(appointment)
+
+        logger.info(
+            f"✓ No-show registered: "
+            f"id={appointment_id}, "
+            f"professional_id={professional_id}"
+        )
+
+        return appointment
+
     # ================================================
     # MÉTODOS AUXILIARES PRIVADOS
     # ================================================

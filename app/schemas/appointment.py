@@ -357,6 +357,28 @@ class AppointmentCheckIn(BaseModel):
     )
 
 
+class AppointmentNoShow(BaseModel):
+    """
+    Schema para registrar não comparecimento (no-show) de agendamento.
+
+    Marca que o cliente não compareceu ao agendamento e altera
+    o status para NO_SHOW.
+    """
+    notes: Optional[str] = Field(
+        None,
+        max_length=500,
+        description="Observações sobre o não comparecimento (opcional)"
+    )
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "notes": "Cliente não compareceu e não avisou"
+            }
+        }
+    )
+
+
 # ============================================
 # SCHEMAS DE RESPONSE (SAÍDA)
 # ============================================
@@ -431,6 +453,10 @@ class AppointmentResponse(BaseModel):
     checked_in_at: Optional[datetime]
     checked_in_by_professional_id: Optional[int]
 
+    # No-show
+    no_show_registered_at: Optional[datetime]
+    no_show_registered_by_professional_id: Optional[int]
+
     # Timestamps
     created_at: datetime
     updated_at: datetime
@@ -468,6 +494,8 @@ class AppointmentResponse(BaseModel):
                 "cancelled_at": None,
                 "checked_in_at": None,
                 "checked_in_by_professional_id": None,
+                "no_show_registered_at": None,
+                "no_show_registered_by_professional_id": None,
                 "created_at": "2025-10-14T15:30:00Z",
                 "updated_at": "2025-10-14T15:30:00Z"
             }
