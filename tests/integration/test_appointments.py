@@ -172,6 +172,46 @@ def create_appointment_setup(
     }
 
 
+def create_second_professional_for_tests(client, test_db, salon_id):
+    """
+    Helper para criar um segundo profissional no mesmo salão.
+
+    Usado para testar cenários de autorização onde é necessário
+    ter dois profissionais diferentes no mesmo salão.
+
+    Args:
+        client: Cliente HTTP de teste
+        test_db: Sessão de banco de teste
+        salon_id: ID do salão onde criar o profissional
+
+    Returns:
+        dict com professional_id, email
+    """
+    from app.models import Professional
+    from app.core.security import hash_password
+
+    # Gerar dados únicos
+    unique_id = str(uuid.uuid4())[:8]
+    email = f"profissional-{unique_id}@salaoteste.com"
+
+    # Criar profissional
+    professional = Professional(
+        email=email,
+        name="Profissional Secundário",
+        password_hash=hash_password("senha12345678"),
+        salon_id=salon_id,
+        role="PROFESSIONAL",
+        is_active=True
+    )
+    test_db.add(professional)
+    test_db.commit()
+
+    return {
+        "professional_id": professional.id,
+        "email": email
+    }
+
+
 # ============================================
 # GRUPO 1: AGENDAMENTOS BÁSICOS
 # ============================================
@@ -2624,3 +2664,512 @@ def test_cancel_appointment_invalidates_availability_cache(client, test_db):
     # ASSERT - Slot deve estar disponível (cache foi invalidado)
     # ============================================
     assert "09:00" in second_times, "09:00 deveria estar disponível após cancelamento (cache invalidado)"
+
+
+# ============================================
+# ============================================
+# GRUPO 9: CHECK-IN DE AGENDAMENTOS (Cenário 3.1)
+# ============================================
+# ============================================
+
+
+def test_check_in_appointment_scenario_3_1_complete_flow(client, test_db):
+    """
+    Cenário 3.1: Confirmação de comparecimento (check-in)
+
+    Testa o fluxo completo de check-in:
+    1. Criar agendamento CONFIRMED
+    2. Fazer check-in via PATCH /appointments/{id}/check-in
+    3. Verificar response 200 OK
+    4. Verificar status = COMPLETED no banco
+    5. Verificar timestamps de check-in registrados
+    """
+
+    # ============================================
+    # SETUP
+    # ============================================
+    from datetime import date, timedelta, time as datetime_time
+
+    setup = create_appointment_setup(
+        client,
+        test_db,
+        target_day_of_week=0,
+        service_duration=30
+    )
+
+    # ============================================
+    # STEP 1: Criar agendamento para data futura (API aceita)
+    # ============================================
+    appointment_data = {
+        "service_id": setup["service_id"],
+        "appointment_date": setup["target_date"].isoformat(),
+        "appointment_time": "10:00:00",
+        "customer": {
+            "name": "Cliente Check-in",
+            "phone": "(41) 98888-1111",
+            "email": "cliente_checkin@test.com"
+        }
+    }
+
+    create_response = client.post(
+        f"/api/v1/public/salon/{setup['salon_slug']}/appointments",
+        json=appointment_data
+    )
+
+    assert create_response.status_code == status.HTTP_201_CREATED
+    appointment_id = create_response.json()["id"]
+    assert create_response.json()["status"] == "CONFIRMED"
+
+    # ============================================
+    # HACK: Alterar data do agendamento para ontem (permitir check-in)
+    # ============================================
+    from app.models import Appointment
+
+    yesterday = date.today() - timedelta(days=1)
+
+    appointment = test_db.query(Appointment).filter(
+        Appointment.id == appointment_id
+    ).first()
+    appointment.appointment_date = yesterday
+    appointment.appointment_time = datetime_time(10, 0)
+    test_db.commit()
+
+    # ============================================
+    # STEP 2: Fazer check-in
+    # ============================================
+    checkin_data = {
+        "notes": "Cliente chegou no horário"
+    }
+
+    checkin_response = client.patch(
+        f"/api/v1/appointments/{appointment_id}/check-in",
+        json=checkin_data,
+        headers=setup["headers"]
+    )
+
+    # ============================================
+    # ASSERT - Response 200 OK
+    # ============================================
+    assert checkin_response.status_code == status.HTTP_200_OK
+    response_data = checkin_response.json()
+    assert response_data["status"] == "COMPLETED"
+    assert response_data["checked_in_at"] is not None
+    assert response_data["checked_in_by_professional_id"] == setup["professional_id"]
+    assert "Cliente chegou no horário" in response_data["notes"]
+
+    # ============================================
+    # ASSERT - Database verification
+    # ============================================
+    from app.models import Appointment, AppointmentStatus
+
+    appointment = test_db.query(Appointment).filter(
+        Appointment.id == appointment_id
+    ).first()
+
+    assert appointment.status == AppointmentStatus.COMPLETED
+    assert appointment.checked_in_at is not None
+    assert appointment.checked_in_by_professional_id == setup["professional_id"]
+    assert "Cliente chegou no horário" in appointment.notes
+
+
+def test_check_in_requires_authentication(client, test_db):
+    """
+    Testa que check-in requer autenticação.
+
+    Deve retornar 401 Unauthorized se tentar sem token.
+    """
+
+    # ============================================
+    # SETUP
+    # ============================================
+    setup = create_appointment_setup(client, test_db)
+
+    # Criar agendamento
+    appointment_data = {
+        "service_id": setup["service_id"],
+        "appointment_date": setup["target_date"].isoformat(),
+        "appointment_time": "10:00:00",
+        "customer": {
+            "name": "Cliente Teste",
+            "phone": "(41) 98888-2222"
+        }
+    }
+
+    create_response = client.post(
+        f"/api/v1/public/salon/{setup['salon_slug']}/appointments",
+        json=appointment_data
+    )
+    appointment_id = create_response.json()["id"]
+
+    # ============================================
+    # ACT - Tentar check-in SEM autenticação
+    # ============================================
+    checkin_response = client.patch(
+        f"/api/v1/appointments/{appointment_id}/check-in",
+        json={}
+        # SEM headers de autenticação
+    )
+
+    # ============================================
+    # ASSERT
+    # ============================================
+    assert checkin_response.status_code == status.HTTP_401_UNAUTHORIZED
+
+
+def test_cannot_check_in_cancelled_appointment(client, test_db):
+    """
+    Testa que não é possível fazer check-in de agendamento cancelado.
+
+    Deve retornar 403 Forbidden com mensagem apropriada.
+    """
+
+    # ============================================
+    # SETUP
+    # ============================================
+    setup = create_appointment_setup(client, test_db)
+
+    # Criar agendamento
+    appointment_data = {
+        "service_id": setup["service_id"],
+        "appointment_date": setup["target_date"].isoformat(),
+        "appointment_time": "10:00:00",
+        "customer": {
+            "name": "Cliente Cancelado",
+            "phone": "(41) 98888-3333"
+        }
+    }
+
+    create_response = client.post(
+        f"/api/v1/public/salon/{setup['salon_slug']}/appointments",
+        json=appointment_data
+    )
+    appointment_id = create_response.json()["id"]
+
+    # Cancelar agendamento
+    cancel_data = {
+        "cancellation_reason": "Cliente solicitou cancelamento"
+    }
+
+    client.post(
+        f"/api/v1/appointments/{appointment_id}/cancel",
+        json=cancel_data,
+        headers=setup["headers"]
+    )
+
+    # ============================================
+    # ACT - Tentar fazer check-in de agendamento cancelado
+    # ============================================
+    checkin_response = client.patch(
+        f"/api/v1/appointments/{appointment_id}/check-in",
+        json={},
+        headers=setup["headers"]
+    )
+
+    # ============================================
+    # ASSERT
+    # ============================================
+    assert checkin_response.status_code == status.HTTP_403_FORBIDDEN
+    assert "cancelado" in checkin_response.json()["detail"].lower()
+
+
+def test_cannot_check_in_no_show_appointment(client, test_db):
+    """
+    Testa que não é possível fazer check-in de agendamento marcado como NO_SHOW.
+
+    Deve retornar 403 Forbidden.
+    """
+
+    # ============================================
+    # SETUP
+    # ============================================
+    setup = create_appointment_setup(client, test_db)
+
+    # Criar agendamento
+    appointment_data = {
+        "service_id": setup["service_id"],
+        "appointment_date": setup["target_date"].isoformat(),
+        "appointment_time": "10:00:00",
+        "customer": {
+            "name": "Cliente No-Show",
+            "phone": "(41) 98888-4444"
+        }
+    }
+
+    create_response = client.post(
+        f"/api/v1/public/salon/{setup['salon_slug']}/appointments",
+        json=appointment_data
+    )
+    appointment_id = create_response.json()["id"]
+
+    # Marcar como NO_SHOW
+    update_status_data = {
+        "status": "NO_SHOW",
+        "notes": "Cliente não compareceu"
+    }
+
+    client.patch(
+        f"/api/v1/appointments/{appointment_id}/status",
+        json=update_status_data,
+        headers=setup["headers"]
+    )
+
+    # ============================================
+    # ACT - Tentar fazer check-in
+    # ============================================
+    checkin_response = client.patch(
+        f"/api/v1/appointments/{appointment_id}/check-in",
+        json={},
+        headers=setup["headers"]
+    )
+
+    # ============================================
+    # ASSERT
+    # ============================================
+    assert checkin_response.status_code == status.HTTP_403_FORBIDDEN
+    assert "falta" in checkin_response.json()["detail"].lower() or "no_show" in checkin_response.json()["detail"].lower()
+
+
+def test_cannot_check_in_already_completed(client, test_db):
+    """
+    Testa que não é possível fazer check-in duplicado.
+
+    Se agendamento já está COMPLETED, deve retornar 403.
+    """
+
+    # ============================================
+    # SETUP
+    # ============================================
+    setup = create_appointment_setup(client, test_db)
+
+    # Criar agendamento
+    appointment_data = {
+        "service_id": setup["service_id"],
+        "appointment_date": setup["target_date"].isoformat(),
+        "appointment_time": "10:00:00",
+        "customer": {
+            "name": "Cliente Duplicado",
+            "phone": "(41) 98888-5555"
+        }
+    }
+
+    create_response = client.post(
+        f"/api/v1/public/salon/{setup['salon_slug']}/appointments",
+        json=appointment_data
+    )
+    appointment_id = create_response.json()["id"]
+
+    # HACK: Alterar data para ontem (permitir check-in)
+    from app.models import Appointment
+    from datetime import date, timedelta, time as datetime_time
+
+    yesterday = date.today() - timedelta(days=1)
+    appointment = test_db.query(Appointment).filter(Appointment.id == appointment_id).first()
+    appointment.appointment_date = yesterday
+    appointment.appointment_time = datetime_time(10, 0)
+    test_db.commit()
+
+    # Fazer primeiro check-in
+    first_checkin_response = client.patch(
+        f"/api/v1/appointments/{appointment_id}/check-in",
+        json={},
+        headers=setup["headers"]
+    )
+    assert first_checkin_response.status_code == status.HTTP_200_OK
+
+    # ============================================
+    # ACT - Tentar fazer check-in novamente
+    # ============================================
+    second_checkin_response = client.patch(
+        f"/api/v1/appointments/{appointment_id}/check-in",
+        json={},
+        headers=setup["headers"]
+    )
+
+    # ============================================
+    # ASSERT
+    # ============================================
+    assert second_checkin_response.status_code == status.HTTP_400_BAD_REQUEST
+    assert "já" in second_checkin_response.json()["detail"].lower()
+
+
+def test_cannot_check_in_future_appointment(client, test_db):
+    """
+    Testa que não é possível fazer check-in de agendamento muito futuro.
+
+    Check-in só é permitido 15 minutos antes do horário agendado.
+    """
+
+    # ============================================
+    # SETUP - Criar agendamento para 5 dias no futuro
+    # ============================================
+    from datetime import date, timedelta
+
+    # Usar 5 dias no futuro para evitar validação de antecedência mínima
+    future_date = date.today() + timedelta(days=5)
+
+    setup = create_appointment_setup(
+        client,
+        test_db,
+        target_day_of_week=future_date.weekday()
+    )
+
+    # Criar agendamento para 14:00 (dentro do horário de trabalho, mas no futuro)
+    appointment_data = {
+        "service_id": setup["service_id"],
+        "appointment_date": future_date.isoformat(),
+        "appointment_time": "14:00:00",
+        "customer": {
+            "name": "Cliente Futuro",
+            "phone": "(41) 98888-6666"
+        }
+    }
+
+    create_response = client.post(
+        f"/api/v1/public/salon/{setup['salon_slug']}/appointments",
+        json=appointment_data
+    )
+    assert create_response.status_code == status.HTTP_201_CREATED
+    appointment_id = create_response.json()["id"]
+
+    # ============================================
+    # ACT - Tentar fazer check-in
+    # ============================================
+    checkin_response = client.patch(
+        f"/api/v1/appointments/{appointment_id}/check-in",
+        json={},
+        headers=setup["headers"]
+    )
+
+    # ============================================
+    # ASSERT
+    # ============================================
+    # Nota: Endpoint retorna 403 devido ao tratamento de erro customizado
+    # que mapeia mensagens com "só pode" para FORBIDDEN
+    assert checkin_response.status_code == status.HTTP_403_FORBIDDEN
+    assert "15 minutos" in checkin_response.json()["detail"]
+
+
+def test_check_in_only_own_appointments(client, test_db):
+    """
+    Testa que profissional só pode fazer check-in dos próprios agendamentos.
+
+    **NOTA:** Este teste está simplificado porque a validação ocorre ao nível do serviço
+    (profissional_id do token vs professional_id do agendamento), mas na prática
+    o endpoint de check-in está protegido e cada profissional só tem acesso aos
+    próprios agendamentos via autenticação.
+
+    Este cenário específico (um profissional tentando check-in de agendamento de outro)
+    seria difícil de acontecer na prática, pois requiresria manipulação de IDs.
+
+    O teste foi simplificado para confirmar a validação básica.
+    """
+
+    # ============================================
+    # SETUP
+    # ============================================
+    # Usa fixture padrão que já cria profissional e agendamento
+    setup = create_appointment_setup(client, test_db)
+
+    # Criar agendamento
+    appointment_data = {
+        "service_id": setup["service_id"],
+        "appointment_date": setup["target_date"].isoformat(),
+        "appointment_time": "10:00:00",
+        "customer": {
+            "name": "Cliente Teste",
+            "phone": "(41) 98888-8888"
+        }
+    }
+
+    create_response = client.post(
+        f"/api/v1/public/salon/{setup['salon_slug']}/appointments",
+        json=appointment_data
+    )
+    appointment_id = create_response.json()["id"]
+
+    # Criar segundo profissional no mesmo salão
+    second_prof = create_second_professional_for_tests(client, test_db, setup["salon_id"])
+
+    # HACK: Alterar data para ontem (permitir check-in) e atribuir ao segundo profissional
+    from app.models import Appointment
+    from datetime import date, timedelta, time as datetime_time
+
+    yesterday = date.today() - timedelta(days=1)
+    appointment = test_db.query(Appointment).filter(Appointment.id == appointment_id).first()
+    appointment.appointment_date = yesterday
+    appointment.appointment_time = datetime_time(10, 0)
+
+    # Alterar professional_id para outro profissional (simular agendamento de outro)
+    appointment.professional_id = second_prof["professional_id"]
+    test_db.commit()
+
+    # ============================================
+    # ACT - Tentar fazer check-in (vai falhar porque professional_id não bate)
+    # ============================================
+    checkin_response = client.patch(
+        f"/api/v1/appointments/{appointment_id}/check-in",
+        json={},
+        headers=setup["headers"]
+    )
+
+    # ============================================
+    # ASSERT
+    # ============================================
+    assert checkin_response.status_code == status.HTTP_403_FORBIDDEN
+    assert "próprios" in checkin_response.json()["detail"].lower() or "próprio" in checkin_response.json()["detail"].lower()
+
+
+def test_check_in_without_notes(client, test_db):
+    """
+    Testa check-in simples sem observações.
+
+    Campo notes é opcional.
+    """
+
+    # ============================================
+    # SETUP
+    # ============================================
+    setup = create_appointment_setup(client, test_db)
+
+    # Criar agendamento
+    appointment_data = {
+        "service_id": setup["service_id"],
+        "appointment_date": setup["target_date"].isoformat(),
+        "appointment_time": "10:00:00",
+        "customer": {
+            "name": "Cliente Simples",
+            "phone": "(41) 98888-9999"
+        }
+    }
+
+    create_response = client.post(
+        f"/api/v1/public/salon/{setup['salon_slug']}/appointments",
+        json=appointment_data
+    )
+    appointment_id = create_response.json()["id"]
+
+    # HACK: Alterar data para ontem (permitir check-in)
+    from app.models import Appointment
+    from datetime import date, timedelta, time as datetime_time
+
+    yesterday = date.today() - timedelta(days=1)
+    appointment = test_db.query(Appointment).filter(Appointment.id == appointment_id).first()
+    appointment.appointment_date = yesterday
+    appointment.appointment_time = datetime_time(10, 0)
+    test_db.commit()
+
+    # ============================================
+    # ACT - Fazer check-in sem notas
+    # ============================================
+    checkin_response = client.patch(
+        f"/api/v1/appointments/{appointment_id}/check-in",
+        json={},  # Sem campo notes
+        headers=setup["headers"]
+    )
+
+    # ============================================
+    # ASSERT
+    # ============================================
+    assert checkin_response.status_code == status.HTTP_200_OK
+    assert checkin_response.json()["status"] == "COMPLETED"
+    assert checkin_response.json()["checked_in_at"] is not None
