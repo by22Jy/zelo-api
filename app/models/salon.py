@@ -59,8 +59,8 @@ class Salon(Base):
         nullable=False,
         comment="Se clientes podem escolher um profissional específico ao agendar"
     )
-    min_booking_hours: Mapped[int] = mapped_column(
-        Integer, 
+    min_booking_minutes: Mapped[int] = mapped_column(
+        Integer,
         default=60,
         nullable=False,
         comment="Minutos mínimos de antecedência para agendar (60 = 1 hora)"

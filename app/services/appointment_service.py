@@ -136,7 +136,7 @@ class AppointmentService:
                 AppointmentValidators.validate_minimum_advance_notice(
                     appointment_date=data.appointment_date,
                     appointment_time=data.appointment_time,
-                    min_booking_minutes=salon.min_booking_hours * 60
+                    min_booking_minutes=salon.min_booking_minutes
                 )
             
             # 3. Validar formato de telefone
