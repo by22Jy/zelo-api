@@ -31,6 +31,7 @@ if TYPE_CHECKING:
     from app.models.professional_service import ProfessionalService
     from app.models.work_schedule import WorkSchedule
     from app.models.appointment import Appointment
+    from app.models.professional_break import ProfessionalBreak
 
 
 class ProfessionalRole(str, enum.Enum):
@@ -112,10 +113,16 @@ class Professional(Base):
 
     appointments: Mapped[list["Appointment"]] = relationship(
         "Appointment",
-        foreign_keys="[Appointment.professional_id]", 
+        foreign_keys="[Appointment.professional_id]",
         back_populates="professional"
     )
-    
+
+    custom_breaks: Mapped[list["ProfessionalBreak"]] = relationship(
+        "ProfessionalBreak",
+        back_populates="professional",
+        cascade="all, delete-orphan"
+    )
+
     # Constraints
     __table_args__ = (
         UniqueConstraint('email', 'salon_id', name='unique_email_per_salon'),

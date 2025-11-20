@@ -46,17 +46,18 @@ def create_work_schedule(
 ):
     """
     Cria um horário de trabalho para o dia especificado.
-    
+
     - **day_of_week**: 0=segunda, 1=terça, ..., 6=domingo
     - **start_time**: Horário de início do expediente
     - **end_time**: Horário de fim do expediente
-    - **break_start/break_end**: Opcional, horário de intervalo
     - **is_available**: Se o profissional trabalha neste dia
-    
+
+    NOTA: Intervalos agora são gerenciados via ProfessionalBreak.
+          Use os endpoints /professionals/me/breaks para gerenciar intervalos.
+
     Regras:
     - Não pode ter dois horários no mesmo dia
     - Horário de fim deve ser após o início
-    - Intervalo deve estar dentro do expediente
     """
     schedule = WorkScheduleService.create_schedule(
         db=db,
@@ -187,11 +188,11 @@ def get_week_summary(
 ):
     """
         Retorna resumo formatado de todos os horários.
-        
+
         Exemplo de resposta:
     ```json
         {
-            "0": "Segunda-feira: 08:00 - 18:00 (Intervalo: 12:00 - 13:00)",
+            "0": "Segunda-feira: 08:00 - 18:00",
             "1": "Terça-feira: 08:00 - 18:00",
             ...
         }
