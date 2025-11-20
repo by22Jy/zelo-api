@@ -27,9 +27,6 @@ def create_appointment_setup(
     client,
     test_db,
     target_day_of_week=0,
-    with_break=False,
-    break_start="12:00:00",
-    break_end="13:00:00",
     start_time="08:00:00",
     end_time="18:00:00",
     service_duration=30,
@@ -39,17 +36,16 @@ def create_appointment_setup(
     Helper para criar estrutura completa para testes de agendamentos.
 
     Cria:
-    - Salão com slug
+    - Salão com slug (allow_custom_breaks=True)
     - Profissional OWNER
     - Serviço (duração e preço configuráveis)
-    - WorkSchedule (horários configuráveis com ou sem break)
+    - WorkSchedule (horários configuráveis)
     - Associação profissional-serviço
+
+    Note: Para adicionar breaks, use ProfessionalBreak após chamar este helper.
 
     Args:
         target_day_of_week: Dia da semana (0=segunda, 6=domingo)
-        with_break: Se deve incluir intervalo de descanso
-        break_start: Horário de início do break
-        break_end: Horário de fim do break
         start_time: Horário de início do expediente
         end_time: Horário de fim do expediente
         service_duration: Duração do serviço em minutos
@@ -95,11 +91,17 @@ def create_appointment_setup(
     headers = {"Authorization": f"Bearer {token}"}
 
     # ============================================
-    # 3. Buscar slug do salão
+    # 3. Buscar slug do salão e habilitar custom breaks
     # ============================================
     salon_response = client.get("/api/v1/salons/my-salon", headers=headers)
     assert salon_response.status_code == status.HTTP_200_OK
     salon_slug = salon_response.json()["slug"]
+
+    # Habilitar custom breaks para permitir ProfessionalBreak
+    from app.models import Salon
+    salon = test_db.query(Salon).filter(Salon.id == salon_id).first()
+    salon.allow_custom_breaks = True
+    test_db.commit()
 
     # ============================================
     # 4. Criar serviço
@@ -144,10 +146,6 @@ def create_appointment_setup(
         "end_time": end_time,
         "is_available": True
     }
-
-    if with_break:
-        work_schedule_data["break_start"] = break_start
-        work_schedule_data["break_end"] = break_end
 
     schedule_response = client.post(
         "/api/v1/work-schedules",
@@ -1348,19 +1346,33 @@ def test_appointment_rejects_during_break_time(client, test_db):
     Testa que não é possível agendar durante intervalo de descanso.
 
     Cenário:
-    - Horário de trabalho: 08:00-18:00 com break 12:00-13:00
+    - Horário de trabalho: 08:00-18:00 com break recorrente 12:00-13:00
     - Tentar agendar às 12:00
     - Deve ser rejeitado
     """
     # ============================================
-    # SETUP - Com horário de intervalo
+    # SETUP - Estrutura básica
     # ============================================
-    setup = create_appointment_setup(
-        client, test_db,
-        with_break=True,
-        break_start="12:00:00",
-        break_end="13:00:00"
+    setup = create_appointment_setup(client, test_db)
+
+    # ============================================
+    # ARRANGE - Criar break recorrente 12:00-13:00
+    # ============================================
+    from app.models import ProfessionalBreak
+
+    target_day_of_week = setup["target_date"].weekday()
+
+    professional_break = ProfessionalBreak(
+        professional_id=setup["professional_id"],
+        break_type="RECURRING",
+        day_of_week=target_day_of_week,
+        start_time=time(12, 0),
+        end_time=time(13, 0),
+        reason="Almoço",
+        is_active=True
     )
+    test_db.add(professional_break)
+    test_db.commit()
 
     # ============================================
     # ACT - Tentar agendar durante o break

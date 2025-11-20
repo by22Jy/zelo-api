@@ -28,9 +28,6 @@ def create_availability_setup(
     client,
     test_db,
     target_day_of_week=0,
-    with_break=False,
-    break_start="12:00:00",
-    break_end="13:00:00",
     start_time="08:00:00",
     end_time="18:00:00",
     service_duration=30
@@ -39,22 +36,21 @@ def create_availability_setup(
     Helper para criar estrutura completa para testes de disponibilidade.
 
     Cria:
-    - Salão com slug
+    - Salão com slug (allow_custom_breaks=True)
     - Profissional OWNER
     - Serviço (duração configurável)
-    - WorkSchedule (horários configuráveis com ou sem break)
+    - WorkSchedule (horários configuráveis)
+
+    Note: Para adicionar breaks, use ProfessionalBreak após chamar este helper.
 
     Args:
         target_day_of_week: Dia da semana (0=segunda, 6=domingo)
-        with_break: Se deve incluir intervalo de descanso
-        break_start: Horário de início do break
-        break_end: Horário de fim do break
         start_time: Horário de início do expediente
         end_time: Horário de fim do expediente
         service_duration: Duração do serviço em minutos
 
     Returns:
-        dict com salon_id, salon_slug, service_id, professional_id, token, target_date
+        dict com salon_id, salon_slug, service_id, professional_id, token, headers, target_date
     """
     # ============================================
     # 1. Registrar salão (com email único)
@@ -90,11 +86,17 @@ def create_availability_setup(
     headers = {"Authorization": f"Bearer {token}"}
 
     # ============================================
-    # 3. Buscar slug do salão
+    # 3. Buscar slug do salão e habilitar custom breaks
     # ============================================
     salon_response = client.get("/api/v1/salons/my-salon", headers=headers)
     assert salon_response.status_code == status.HTTP_200_OK
     salon_slug = salon_response.json()["slug"]
+
+    # Habilitar custom breaks para permitir ProfessionalBreak
+    from app.models import Salon
+    salon = test_db.query(Salon).filter(Salon.id == salon_id).first()
+    salon.allow_custom_breaks = True
+    test_db.commit()
 
     # ============================================
     # 4. Criar serviço
@@ -139,10 +141,6 @@ def create_availability_setup(
         "is_available": True
     }
 
-    if with_break:
-        schedule_data["break_start"] = break_start
-        schedule_data["break_end"] = break_end
-
     schedule_response = client.post("/api/v1/work-schedules", json=schedule_data, headers=headers)
     assert schedule_response.status_code == status.HTTP_201_CREATED
 
@@ -152,6 +150,7 @@ def create_availability_setup(
         "service_id": service_id,
         "professional_id": professional_id,
         "token": token,
+        "headers": headers,
         "target_date": target_date
     }
 
@@ -329,21 +328,36 @@ def test_availability_excludes_break_time(client, test_db):
     """
     Testa que slots durante o horário de break NÃO aparecem.
 
-    Profissional tem break 12:00-13:00, então nenhum slot deve
+    Profissional tem break recorrente 12:00-13:00, então nenhum slot deve
     começar neste intervalo.
     """
     # ============================================
-    # SETUP: Criar estrutura com break
+    # SETUP: Criar estrutura básica
     # ============================================
-    setup = create_availability_setup(
-        client,
-        test_db,
-        with_break=True,
-        break_start="12:00:00",
-        break_end="13:00:00"
-    )
+    setup = create_availability_setup(client, test_db)
 
-    print(f"\n🔍 DEBUG: Work schedule com break 12:00-13:00")
+    # ============================================
+    # ARRANGE: Criar break recorrente 12:00-13:00
+    # ============================================
+    from app.models import ProfessionalBreak
+    from datetime import time as time_type
+
+    # Calcular day_of_week baseado na target_date
+    target_day_of_week = setup["target_date"].weekday()
+
+    professional_break = ProfessionalBreak(
+        professional_id=setup["professional_id"],
+        break_type="RECURRING",
+        day_of_week=target_day_of_week,
+        start_time=time_type(12, 0),
+        end_time=time_type(13, 0),
+        reason="Almoço",
+        is_active=True
+    )
+    test_db.add(professional_break)
+    test_db.commit()
+
+    print(f"\n🔍 DEBUG: ProfessionalBreak recorrente criado 12:00-13:00 no dia {target_day_of_week}")
 
     # ============================================
     # ACT: Buscar disponibilidade
@@ -392,13 +406,25 @@ def test_availability_professional_without_break_has_more_slots(client, test_db)
     # ============================================
     # SETUP 1: Criar setup COM break
     # ============================================
-    setup_with_break = create_availability_setup(
-        client,
-        test_db,
-        with_break=True,
-        break_start="12:00:00",
-        break_end="13:00:00"
+    setup_with_break = create_availability_setup(client, test_db)
+
+    # Criar break recorrente 12:00-13:00
+    from app.models import ProfessionalBreak
+    from datetime import time as time_type
+
+    target_day_of_week = setup_with_break["target_date"].weekday()
+
+    professional_break = ProfessionalBreak(
+        professional_id=setup_with_break["professional_id"],
+        break_type="RECURRING",
+        day_of_week=target_day_of_week,
+        start_time=time_type(12, 0),
+        end_time=time_type(13, 0),
+        reason="Almoço",
+        is_active=True
     )
+    test_db.add(professional_break)
+    test_db.commit()
 
     # Buscar disponibilidade COM break
     availability_data = {
@@ -419,13 +445,9 @@ def test_availability_professional_without_break_has_more_slots(client, test_db)
     # ============================================
     # SETUP 2: Criar setup SEM break (novo salão)
     # ============================================
-    setup_without_break = create_availability_setup(
-        client,
-        test_db,
-        with_break=False
-    )
+    setup_without_break = create_availability_setup(client, test_db)
 
-    # Buscar disponibilidade SEM break
+    # Buscar disponibilidade SEM break (não criar ProfessionalBreak)
     availability_data = {
         "service_id": setup_without_break["service_id"],
         "appointment_date": str(setup_without_break["target_date"])
@@ -460,17 +482,34 @@ def test_availability_break_divides_workday_correctly(client, test_db):
     - NÃO há slots DURANTE o break
     """
     # ============================================
-    # SETUP: Criar estrutura com break no meio do dia
+    # SETUP: Criar estrutura básica
     # ============================================
     setup = create_availability_setup(
         client,
         test_db,
-        with_break=True,
-        break_start="12:00:00",
-        break_end="13:00:00",
         start_time="09:00:00",
         end_time="17:00:00"
     )
+
+    # ============================================
+    # ARRANGE: Criar break recorrente no meio do dia
+    # ============================================
+    from app.models import ProfessionalBreak
+    from datetime import time as time_type
+
+    target_day_of_week = setup["target_date"].weekday()
+
+    professional_break = ProfessionalBreak(
+        professional_id=setup["professional_id"],
+        break_type="RECURRING",
+        day_of_week=target_day_of_week,
+        start_time=time_type(12, 0),
+        end_time=time_type(13, 0),
+        reason="Almoço",
+        is_active=True
+    )
+    test_db.add(professional_break)
+    test_db.commit()
 
     # ============================================
     # ACT: Buscar disponibilidade
