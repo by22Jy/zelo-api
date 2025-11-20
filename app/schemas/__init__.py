@@ -34,6 +34,16 @@ from app.schemas.customer import (
     CustomerWithRelationships
 )
 
+from app.schemas.professional_break import (
+    ProfessionalBreakBase,
+    RecurringBreakCreate,
+    PonctualBreakCreate,
+    ProfessionalBreakCreate,
+    ProfessionalBreakUpdate,
+    ProfessionalBreakResponse,
+    ProfessionalBreakListResponse,
+)
+
 from app.schemas.auth import (
     RegisterRequest,
     RegisterResponse,
@@ -56,6 +66,10 @@ __all__ = [
     "ProfessionalBase", "ProfessionalCreate", "ProfessionalUpdate",
     "ProfessionalResponse", "ProfessionalSimple", "ProfessionalWithSalon",
     "ProfessionalChangePassword",
+    # ProfessionalBreak
+    "ProfessionalBreakBase", "RecurringBreakCreate", "PonctualBreakCreate",
+    "ProfessionalBreakCreate", "ProfessionalBreakUpdate",
+    "ProfessionalBreakResponse", "ProfessionalBreakListResponse",
     # Customer
     "CustomerBase", "CustomerCreate", "CustomerUpdate",
     "CustomerResponse", "CustomerSimple", "CustomerWithRelationships",
