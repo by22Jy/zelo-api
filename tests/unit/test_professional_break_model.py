@@ -364,3 +364,56 @@ def test_cascade_delete_professional(test_db, professional):
         ProfessionalBreak.id == break_id
     ).first()
     assert deleted_break is None
+
+
+# ==================== TESTES DE REPRESENTAÇÃO ====================
+
+
+def test_repr_recurring_break(test_db, professional):
+    """
+    Testa representação em string de um break recorrente.
+
+    Cobertura: app/models/professional_break.py:290-296
+    """
+    break_obj = ProfessionalBreak(
+        professional_id=professional.id,
+        break_type=BreakType.RECURRING,
+        day_of_week=0,  # Segunda-feira
+        start_time=time(12, 0),
+        end_time=time(13, 0)
+    )
+    test_db.add(break_obj)
+    test_db.commit()
+
+    repr_str = repr(break_obj)
+
+    assert "ProfessionalBreak" in repr_str
+    assert "RECURRING" in repr_str
+    assert "Seg" in repr_str  # Segunda-feira
+    assert "12:00" in repr_str
+    assert "13:00" in repr_str
+
+
+def test_repr_ponctual_break(test_db, professional):
+    """
+    Testa representação em string de um break pontual.
+
+    Cobertura: app/models/professional_break.py:298-301
+    """
+    break_obj = ProfessionalBreak(
+        professional_id=professional.id,
+        break_type=BreakType.PONCTUAL,
+        break_date=date(2025, 11, 15),
+        start_time=time(10, 0),
+        end_time=time(12, 0)
+    )
+    test_db.add(break_obj)
+    test_db.commit()
+
+    repr_str = repr(break_obj)
+
+    assert "ProfessionalBreak" in repr_str
+    assert "PONCTUAL" in repr_str
+    assert "2025-11-15" in repr_str
+    assert "10:00" in repr_str
+    assert "12:00" in repr_str

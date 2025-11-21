@@ -1226,3 +1226,46 @@ def test_get_active_breaks_for_date_multiple_recurring(
     reasons = [b.reason for b in breaks]
     assert "Manhã" in reasons
     assert "Tarde" in reasons
+
+
+# ============================================
+# TESTES DE COBERTURA ADICIONAL
+# ============================================
+
+
+def test_get_affected_dates_when_today_is_same_day(
+    test_db: Session,
+    allowed_professional: Professional
+):
+    """
+    Testa get_affected_dates_for_recurring quando hoje é o mesmo dia da semana.
+
+    Cobertura: app/services/professional_break_service.py:283 (days_ahead = 7)
+
+    Cenário:
+    - Hoje é segunda-feira (day_of_week=0)
+    - Break recorrente também é segunda-feira
+    - Deve pular para a próxima semana (days_ahead = 7)
+    """
+    from datetime import date
+
+    today = date.today()
+    day_of_week = today.weekday()  # Usar dia de hoje
+
+    # Act
+    affected_dates = ProfessionalBreakService.get_affected_dates_for_recurring(
+        day_of_week=day_of_week,
+        weeks_ahead=4
+    )
+
+    # Assert
+    # Primeira data deve ser daqui a 7 dias (próxima ocorrência)
+    expected_first = today + timedelta(days=7)
+    assert affected_dates[0] == expected_first
+
+    # Deve retornar 4 semanas
+    assert len(affected_dates) == 4
+
+    # Todas devem ser do mesmo dia da semana
+    for affected_date in affected_dates:
+        assert affected_date.weekday() == day_of_week

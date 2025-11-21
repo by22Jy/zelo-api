@@ -1633,3 +1633,89 @@ def test_break_timezone_handling(
     assert updated_obj["start_time"] == "12:00:00"
     assert updated_obj["end_time"] == "13:00:00"
     assert "+" not in updated_obj["start_time"]
+
+
+# ========== TESTES DE COBERTURA ADICIONAL ==========
+
+def test_update_ponctual_break_times(client, auth_salon_and_professional, create_ponctual_break, test_db):
+    """
+    Testa atualização de horários de um break pontual.
+
+    Cobertura: app/services/professional_break_service.py:621, 642
+    """
+    from app.models import Professional
+
+    auth_data = auth_salon_and_professional
+    headers = auth_data["headers"]
+    professional_id = auth_data["professional_id"]
+
+    # Buscar professional object
+    professional = test_db.query(Professional).filter(Professional.id == professional_id).first()
+
+    # Criar break pontual
+    tomorrow = date.today() + timedelta(days=1)
+    break_obj = create_ponctual_break(
+        professional=professional,
+        break_date=tomorrow,
+        start_time=time(10, 0),
+        end_time=time(12, 0),
+        reason="Reunião"
+    )
+
+    # Atualizar horários
+    update_data = {
+        "start_time": "11:00:00",
+        "end_time": "13:00:00",
+        "reason": "Reunião estendida"
+    }
+
+    response = client.put(
+        f"/api/v1/professionals/me/breaks/{break_obj.id}",
+        json=update_data,
+        headers=headers
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["start_time"] == "11:00:00"
+    assert data["end_time"] == "13:00:00"
+    assert data["reason"] == "Reunião estendida"
+
+
+def test_validate_salon_permission_professional_not_found():
+    """
+    Testa validação quando profissional não existe.
+
+    Cobertura: app/services/professional_break_service.py:92
+    """
+    from app.services.professional_break_service import ProfessionalBreakService
+    from app.core.database import get_db
+
+    db = next(get_db())
+
+    # ID inexistente
+    can_create, reason = ProfessionalBreakService.validate_salon_permission(
+        db, professional_id=999999
+    )
+
+    assert can_create is False
+    assert "não encontrado" in reason.lower()
+
+
+def test_delete_break_returns_none_when_not_found(client, auth_salon_and_professional):
+    """
+    Testa que DELETE retorna 404 quando break não existe.
+
+    Cobertura: app/api/v1/endpoints/professional_breaks.py:626
+    """
+    auth_data = auth_salon_and_professional
+    headers = auth_data["headers"]
+
+    # Tentar deletar break inexistente
+    response = client.delete(
+        "/api/v1/professionals/me/breaks/999999",
+        headers=headers
+    )
+
+    assert response.status_code == 404
+    assert "não encontrado" in response.json()["detail"].lower()
