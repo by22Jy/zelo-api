@@ -25,3 +25,9 @@ dev-dependencies = [
     "pytest>=8.4.2",
     "ruff>=0.13.2",
 ]
+
+[tool.pytest.ini_options]
+log_cli = false
+log_cli_level = "INFO"
+log_cli_format = "%(message)s"
+log_file_level = "DEBUG"

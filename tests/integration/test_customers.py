@@ -12,6 +12,9 @@ Testa o fluxo completo:
 
 from fastapi import status
 from datetime import date, time, datetime, timedelta
+from app.core.logging_config import get_logger
+
+logger = get_logger(__name__)
 
 
 # ============================================
@@ -168,8 +171,8 @@ def test_auto_register_customer_via_public_appointment(client, test_db):
     # ============================================
 
     # 🔍 DEBUG: Ver URL completa
-    print(f"\n🔍 Fazendo POST para: /api/v1/public/salon/{setup['salon_slug']}/appointments")
-    print(f"🔍 Dados enviados: {appointment_data}")
+    logger.debug(f"\n🔍 Fazendo POST para: /api/v1/public/salon/{setup['salon_slug']}/appointments")
+    logger.debug(f"🔍 Dados enviados: {appointment_data}")
 
     response = client.post(
         f"/api/v1/public/salon/{setup['salon_slug']}/appointments",
@@ -177,8 +180,8 @@ def test_auto_register_customer_via_public_appointment(client, test_db):
     )
 
     # 🔍 DEBUG: Ver resposta
-    print(f"🔍 Status Code: {response.status_code}")
-    print(f"🔍 Resposta: {response.json()}")
+    logger.debug(f"🔍 Status Code: {response.status_code}")
+    logger.debug(f"🔍 Resposta: {response.json()}")
 
     # ============================================
     # ASSERT - Verificar resultados
@@ -386,14 +389,14 @@ def test_check_customer_exists_returns_true(client, test_db):
     # ============================================
 
     # 🔍 DEBUG
-    print(f"\n🔍 Verificando cliente: (41) 97777-6666")
+    logger.debug(f"\n🔍 Verificando cliente: (41) 97777-6666")
 
     check_response = client.post(
         f"/api/v1/public/salon/{setup['salon_slug']}/check-customer",
         json={"phone": "(41) 97777-6666"}
     )
 
-    print(f"🔍 Resposta check-customer: {check_response.json()}")
+    logger.debug(f"🔍 Resposta check-customer: {check_response.json()}")
 
     # ============================================
     # ASSERT - Deve retornar exists=True

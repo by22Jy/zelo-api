@@ -20,6 +20,10 @@ from fastapi import status
 from sqlalchemy import event
 from sqlalchemy.engine import Engine
 
+from app.core.logging_config import get_logger
+
+logger = get_logger(__name__)
+
 
 # ============================================
 # CONTADOR DE QUERIES
@@ -275,9 +279,9 @@ def test_benchmark_availability_no_appointments(client, test_db):
     Cenário: Dia totalmente livre
     Expectativa: Máximo de slots disponíveis
     """
-    print("\n" + "="*80)
-    print("BENCHMARK 1: Availability - Sem Agendamentos")
-    print("="*80)
+    logger.info("\n" + "="*80)
+    logger.info("BENCHMARK 1: Availability - Sem Agendamentos")
+    logger.info("="*80)
 
     # Setup
     setup = create_benchmark_setup(client, test_db)
@@ -293,14 +297,14 @@ def test_benchmark_availability_no_appointments(client, test_db):
     )
 
     # Resultados
-    print(f"\n📊 RESULTADOS:")
-    print(f"  ⏱️  Tempo médio de resposta: {avg_time:.2f} ms")
-    print(f"  🔍 Queries médias ao DB: {avg_queries:.1f}")
-    print(f"  📅 Slots disponíveis: {num_slots}")
-    print(f"  💾 Cache: Endpoint tem cache de 300s")
+    logger.info(f"\n📊 RESULTADOS:")
+    logger.info(f"  ⏱️  Tempo médio de resposta: {avg_time:.2f} ms")
+    logger.info(f"  🔍 Queries médias ao DB: {avg_queries:.1f}")
+    logger.info(f"  📅 Slots disponíveis: {num_slots}")
+    logger.info(f"  💾 Cache: Endpoint tem cache de 300s")
 
     # Baseline esperado
-    print(f"\n✅ BASELINE ESTABELECIDO (0 agendamentos)")
+    logger.info(f"\n✅ BASELINE ESTABELECIDO (0 agendamentos)")
 
     # Assertions básicas
     assert avg_time < 5000, "Tempo de resposta muito alto (> 5s)"
@@ -313,16 +317,16 @@ def test_benchmark_availability_with_5_appointments(client, test_db):
 
     Cenário: Dia parcialmente ocupado
     """
-    print("\n" + "="*80)
-    print("BENCHMARK 2: Availability - Com 5 Agendamentos")
-    print("="*80)
+    logger.info("\n" + "="*80)
+    logger.info("BENCHMARK 2: Availability - Com 5 Agendamentos")
+    logger.info("="*80)
 
     # Setup
     setup = create_benchmark_setup(client, test_db)
     headers = {"Authorization": f"Bearer {setup['token']}"}
 
     # Criar 5 agendamentos
-    print("\n⏳ Criando 5 agendamentos...")
+    logger.info("\n⏳ Criando 5 agendamentos...")
     appointment_ids = create_appointments(
         client,
         headers,
@@ -331,7 +335,7 @@ def test_benchmark_availability_with_5_appointments(client, test_db):
         setup["target_date"],
         num_appointments=5
     )
-    print(f"✅ {len(appointment_ids)} agendamentos criados")
+    logger.info(f"✅ {len(appointment_ids)} agendamentos criados")
 
     # Benchmark
     avg_time, avg_queries, num_slots = benchmark_availability_request(
@@ -343,13 +347,13 @@ def test_benchmark_availability_with_5_appointments(client, test_db):
     )
 
     # Resultados
-    print(f"\n📊 RESULTADOS:")
-    print(f"  ⏱️  Tempo médio de resposta: {avg_time:.2f} ms")
-    print(f"  🔍 Queries médias ao DB: {avg_queries:.1f}")
-    print(f"  📅 Slots disponíveis: {num_slots}")
-    print(f"  🚫 Slots ocupados: 5")
+    logger.info(f"\n📊 RESULTADOS:")
+    logger.info(f"  ⏱️  Tempo médio de resposta: {avg_time:.2f} ms")
+    logger.info(f"  🔍 Queries médias ao DB: {avg_queries:.1f}")
+    logger.info(f"  📅 Slots disponíveis: {num_slots}")
+    logger.info(f"  🚫 Slots ocupados: 5")
 
-    print(f"\n✅ BASELINE ESTABELECIDO (5 agendamentos)")
+    logger.info(f"\n✅ BASELINE ESTABELECIDO (5 agendamentos)")
 
     assert avg_time < 5000, "Tempo de resposta muito alto (> 5s)"
 
@@ -360,16 +364,16 @@ def test_benchmark_availability_with_10_appointments(client, test_db):
 
     Cenário: Dia bastante ocupado
     """
-    print("\n" + "="*80)
-    print("BENCHMARK 3: Availability - Com 10 Agendamentos")
-    print("="*80)
+    logger.info("\n" + "="*80)
+    logger.info("BENCHMARK 3: Availability - Com 10 Agendamentos")
+    logger.info("="*80)
 
     # Setup
     setup = create_benchmark_setup(client, test_db)
     headers = {"Authorization": f"Bearer {setup['token']}"}
 
     # Criar 10 agendamentos
-    print("\n⏳ Criando 10 agendamentos...")
+    logger.info("\n⏳ Criando 10 agendamentos...")
     appointment_ids = create_appointments(
         client,
         headers,
@@ -378,7 +382,7 @@ def test_benchmark_availability_with_10_appointments(client, test_db):
         setup["target_date"],
         num_appointments=10
     )
-    print(f"✅ {len(appointment_ids)} agendamentos criados")
+    logger.info(f"✅ {len(appointment_ids)} agendamentos criados")
 
     # Benchmark
     avg_time, avg_queries, num_slots = benchmark_availability_request(
@@ -390,13 +394,13 @@ def test_benchmark_availability_with_10_appointments(client, test_db):
     )
 
     # Resultados
-    print(f"\n📊 RESULTADOS:")
-    print(f"  ⏱️  Tempo médio de resposta: {avg_time:.2f} ms")
-    print(f"  🔍 Queries médias ao DB: {avg_queries:.1f}")
-    print(f"  📅 Slots disponíveis: {num_slots}")
-    print(f"  🚫 Slots ocupados: 10")
+    logger.info(f"\n📊 RESULTADOS:")
+    logger.info(f"  ⏱️  Tempo médio de resposta: {avg_time:.2f} ms")
+    logger.info(f"  🔍 Queries médias ao DB: {avg_queries:.1f}")
+    logger.info(f"  📅 Slots disponíveis: {num_slots}")
+    logger.info(f"  🚫 Slots ocupados: 10")
 
-    print(f"\n✅ BASELINE ESTABELECIDO (10 agendamentos)")
+    logger.info(f"\n✅ BASELINE ESTABELECIDO (10 agendamentos)")
 
     assert avg_time < 5000, "Tempo de resposta muito alto (> 5s)"
 
@@ -405,27 +409,27 @@ def test_benchmark_summary(client, test_db):
     """
     Resumo e comparação de todos os benchmarks.
     """
-    print("\n" + "="*80)
-    print("RESUMO DOS BENCHMARKS")
-    print("="*80)
+    logger.info("\n" + "="*80)
+    logger.info("RESUMO DOS BENCHMARKS")
+    logger.info("="*80)
 
-    print("\n📋 Cenários Testados:")
-    print("  1. Availability sem agendamentos (dia livre)")
-    print("  2. Availability com 5 agendamentos (parcialmente ocupado)")
-    print("  3. Availability com 10 agendamentos (bastante ocupado)")
+    logger.info("\n📋 Cenários Testados:")
+    logger.info("  1. Availability sem agendamentos (dia livre)")
+    logger.info("  2. Availability com 5 agendamentos (parcialmente ocupado)")
+    logger.info("  3. Availability com 10 agendamentos (bastante ocupado)")
 
-    print("\n📝 Métricas Coletadas:")
-    print("  - Tempo de resposta (ms)")
-    print("  - Número de queries ao banco")
-    print("  - Número de slots disponíveis")
+    logger.info("\n📝 Métricas Coletadas:")
+    logger.info("  - Tempo de resposta (ms)")
+    logger.info("  - Número de queries ao banco")
+    logger.info("  - Número de slots disponíveis")
 
-    print("\n💡 Próximos Passos:")
-    print("  1. Documentar métricas em docs/performance_baseline.md")
-    print("  2. Após Fase 3, re-executar benchmarks")
-    print("  3. Comparar resultados (deve ter ≤ 10% degradação)")
-    print("  4. Verificar cache hit rate em get_active_breaks_for_date()")
+    logger.info("\n💡 Próximos Passos:")
+    logger.info("  1. Documentar métricas em docs/performance_baseline.md")
+    logger.info("  2. Após Fase 3, re-executar benchmarks")
+    logger.info("  3. Comparar resultados (deve ter ≤ 10% degradação)")
+    logger.info("  4. Verificar cache hit rate em get_active_breaks_for_date()")
 
-    print("\n" + "="*80)
+    logger.info("\n" + "="*80)
 
 
 # ============================================

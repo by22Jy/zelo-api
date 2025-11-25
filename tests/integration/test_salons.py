@@ -9,6 +9,9 @@ Testa o fluxo completo:
 """
 
 from fastapi import status
+from app.core.logging_config import get_logger
+
+logger = get_logger(__name__)
 
 
 # ============================================
@@ -43,8 +46,8 @@ def test_register_new_salon(client, test_db):
     # ============================================
 
     # 🔍 DEBUG: Ver URL completa
-    print("\n🔍 Fazendo POST para: /api/v1/auth/register")
-    print(f"🔍 Dados enviados: {register_data}")
+    logger.debug("\n🔍 Fazendo POST para: /api/v1/auth/register")
+    logger.debug(f"🔍 Dados enviados: {register_data}")
 
     response = client.post(
         "/api/v1/auth/register",
@@ -52,8 +55,8 @@ def test_register_new_salon(client, test_db):
     )
 
     # 🔍 DEBUG: Ver resposta
-    print(f"🔍 Status Code: {response.status_code}")
-    print(f"🔍 Resposta: {response.json()}")
+    logger.debug(f"🔍 Status Code: {response.status_code}")
+    logger.debug(f"🔍 Resposta: {response.json()}")
 
     # ============================================
     # ASSERT - Verificar resultados

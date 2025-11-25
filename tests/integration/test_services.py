@@ -12,6 +12,9 @@ Testa o fluxo completo:
 
 from fastapi import status
 from decimal import Decimal
+from app.core.logging_config import get_logger
+
+logger = get_logger(__name__)
 
 
 # ============================================
@@ -73,8 +76,8 @@ def test_create_service(client, test_db):
     # ============================================
 
     # 🔍 DEBUG: Ver URL completa
-    print("\n🔍 Fazendo POST para: /api/v1/services")
-    print(f"🔍 Dados enviados: {service_data}")
+    logger.debug("\n🔍 Fazendo POST para: /api/v1/services")
+    logger.debug(f"🔍 Dados enviados: {service_data}")
 
     response = client.post(
         "/api/v1/services",
@@ -83,8 +86,8 @@ def test_create_service(client, test_db):
     )
 
     # 🔍 DEBUG: Ver resposta
-    print(f"🔍 Status Code: {response.status_code}")
-    print(f"🔍 Resposta: {response.json()}")
+    logger.debug(f"🔍 Status Code: {response.status_code}")
+    logger.debug(f"🔍 Resposta: {response.json()}")
 
     # ============================================
     # ASSERT - Verificar resultados

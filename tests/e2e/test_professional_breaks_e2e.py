@@ -18,9 +18,12 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.main import app
+from app.core.logging_config import get_logger
 from app.models import Professional, Salon, Service, WorkSchedule
 from app.models.professional_break import ProfessionalBreak
 from app.models.professional_service import ProfessionalService
+
+logger = get_logger(__name__)
 
 
 client = TestClient(app)
@@ -357,11 +360,11 @@ class TestProfessionalBreaksE2E:
         assert booking_data["appointment_time"] == "14:00:00"
         assert booking_data["status"] == "CONFIRMED"
 
-        print("\n✅ Fluxo E2E completo validado com sucesso!")
-        print(f"   - Break criado: Segunda {break_data['start_time']} - {break_data['end_time']}")
-        print(f"   - Slots bloqueados: 12:00, 12:30")
-        print(f"   - Agendamento rejeitado: 12:30")
-        print(f"   - Agendamento criado: 14:00")
+        logger.info("\n✅ Fluxo E2E completo validado com sucesso!")
+        logger.info(f"   - Break criado: Segunda {break_data['start_time']} - {break_data['end_time']}")
+        logger.info(f"   - Slots bloqueados: 12:00, 12:30")
+        logger.info(f"   - Agendamento rejeitado: 12:30")
+        logger.info(f"   - Agendamento criado: 14:00")
 
     def test_e2e_cannot_create_break_with_existing_appointment(self, e2e_setup):
         """
@@ -433,10 +436,10 @@ class TestProfessionalBreaksE2E:
         assert break_data["start_time"] == "14:00:00"
         assert break_data["end_time"] == "15:00:00"
 
-        print("\n✅ Fluxo de conflito com agendamento validado!")
-        print(f"   - Agendamento criado: {booking_data['appointment_time']}")
-        print(f"   - Break conflitante rejeitado: 09:00-11:00")
-        print(f"   - Break válido criado: {break_data['start_time']}-{break_data['end_time']}")
+        logger.info("\n✅ Fluxo de conflito com agendamento validado!")
+        logger.info(f"   - Agendamento criado: {booking_data['appointment_time']}")
+        logger.info(f"   - Break conflitante rejeitado: 09:00-11:00")
+        logger.info(f"   - Break válido criado: {break_data['start_time']}-{break_data['end_time']}")
 
     def test_e2e_salon_permission_control(self, client, test_db):
         """
@@ -601,9 +604,9 @@ class TestProfessionalBreaksE2E:
         )
         assert owner2_break.status_code == 201, "Owner SEMPRE deve poder criar break"
 
-        print("\n✅ Controle de permissões do salão validado!")
-        print("   - allow_custom_breaks=True: Professional ✅ | Owner ✅")
-        print("   - allow_custom_breaks=False: Professional ❌ | Owner ✅")
+        logger.info("\n✅ Controle de permissões do salão validado!")
+        logger.info("   - allow_custom_breaks=True: Professional ✅ | Owner ✅")
+        logger.info("   - allow_custom_breaks=False: Professional ❌ | Owner ✅")
 
     def test_e2e_smoke_test_all_endpoints(self, e2e_setup):
         """
@@ -709,9 +712,9 @@ class TestProfessionalBreaksE2E:
         assert list_with_inactive.status_code == 200
         assert list_with_inactive.json()["total"] == 2  # Ambos (1 ativo + 1 inativo)
 
-        print("\n✅ Smoke test de todos os endpoints passou!")
-        print("   - POST /recurring ✅")
-        print("   - POST /ponctual ✅")
-        print("   - GET / ✅")
-        print("   - PUT /{id} ✅")
-        print("   - DELETE /{id} ✅")
+        logger.info("\n✅ Smoke test de todos os endpoints passou!")
+        logger.info("   - POST /recurring ✅")
+        logger.info("   - POST /ponctual ✅")
+        logger.info("   - GET / ✅")
+        logger.info("   - PUT /{id} ✅")
+        logger.info("   - DELETE /{id} ✅")

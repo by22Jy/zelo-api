@@ -114,6 +114,30 @@ pytest tests/performance/ -v -s
 pytest --cov=app --cov-report=html
 ```
 
+### Testes com Output de Debug
+
+Por padrão, os testes rodam com output limpo (logs ocultos). Para ver logs de debug durante os testes:
+
+```bash
+# Mostrar todos os logs de debug
+pytest tests/ -v --log-cli-level=DEBUG
+
+# Mostrar apenas logs INFO (útil para benchmarks)
+pytest tests/performance/ -v --log-cli-level=INFO
+
+# Debug de arquivo específico
+pytest tests/integration/test_availability.py -v --log-cli-level=DEBUG
+
+# Normal (output limpo - padrão)
+pytest tests/ -v
+```
+
+**Níveis de log disponíveis:**
+- `DEBUG`: Todos os detalhes (requests, responses, setup)
+- `INFO`: Resultados e métricas importantes
+- `WARNING`: Avisos
+- `ERROR`: Apenas erros
+
 ## =' Configura��o
 
 ### Vari�veis de Ambiente

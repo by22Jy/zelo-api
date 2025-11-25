@@ -2,6 +2,7 @@
 Configurações e fixtures compartilhadas para testes.
 """
 
+import logging
 import pytest
 from datetime import time, date, timedelta
 from typing import Optional
@@ -11,8 +12,15 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 from app.core.database import get_db
+from app.core.logging_config import get_logger
 from app.models.professional_break import ProfessionalBreak, BreakType
 from app.models.appointment import Appointment, AppointmentStatus
+
+# Configure test logging
+logging.basicConfig(
+    level=logging.DEBUG,
+    format="%(message)s"  # Simple format for tests
+)
 
 
 # ================================================

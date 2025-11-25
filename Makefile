@@ -123,6 +123,36 @@ test-integration: ## Roda testes de integração (com DB)
 	@echo "🧪 Rodando testes de integração..."
 	pytest tests/integration/ -v
 
+.PHONY: test-debug
+test-debug: ## Roda todos os testes com logs DEBUG (output completo)
+	@echo "🧪 Rodando testes com DEBUG..."
+	pytest -v --log-cli-level=DEBUG
+
+.PHONY: test-info
+test-info: ## Roda todos os testes com logs INFO (progresso e métricas)
+	@echo "🧪 Rodando testes com INFO..."
+	pytest -v --log-cli-level=INFO
+
+.PHONY: test-unit-debug
+test-unit-debug: ## Roda testes unitários com logs DEBUG
+	@echo "🧪 Rodando testes unitários com DEBUG..."
+	pytest tests/unit/ -v --log-cli-level=DEBUG
+
+.PHONY: test-integration-debug
+test-integration-debug: ## Roda testes de integração com logs DEBUG
+	@echo "🧪 Rodando testes de integração com DEBUG..."
+	pytest tests/integration/ -v --log-cli-level=DEBUG
+
+.PHONY: test-performance
+test-performance: ## Roda benchmarks de performance (com métricas INFO)
+	@echo "⚡ Rodando benchmarks de performance..."
+	pytest tests/performance/ -v --log-cli-level=INFO -s
+
+.PHONY: test-performance-debug
+test-performance-debug: ## Roda benchmarks com logs DEBUG completos
+	@echo "⚡ Rodando benchmarks com DEBUG..."
+	pytest tests/performance/ -v --log-cli-level=DEBUG -s
+
 .PHONY: db-seed
 db-seed: ## Popula banco com dados de exemplo
 	@echo "🌱 Populando banco..."
