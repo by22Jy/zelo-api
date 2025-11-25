@@ -343,7 +343,6 @@ def test_availability_excludes_break_time(client, test_db):
     # ARRANGE: Criar break recorrente 12:00-13:00
     # ============================================
     from app.models import ProfessionalBreak
-    from datetime import time as time_type
 
     # Calcular day_of_week baseado na target_date
     target_day_of_week = setup["target_date"].weekday()
@@ -352,8 +351,8 @@ def test_availability_excludes_break_time(client, test_db):
         professional_id=setup["professional_id"],
         break_type="RECURRING",
         day_of_week=target_day_of_week,
-        start_time=time_type(12, 0),
-        end_time=time_type(13, 0),
+        start_time=time(12, 0),
+        end_time=time(13, 0),
         reason="Almoço",
         is_active=True
     )
@@ -413,7 +412,6 @@ def test_availability_professional_without_break_has_more_slots(client, test_db)
 
     # Criar break recorrente 12:00-13:00
     from app.models import ProfessionalBreak
-    from datetime import time as time_type
 
     target_day_of_week = setup_with_break["target_date"].weekday()
 
@@ -421,8 +419,8 @@ def test_availability_professional_without_break_has_more_slots(client, test_db)
         professional_id=setup_with_break["professional_id"],
         break_type="RECURRING",
         day_of_week=target_day_of_week,
-        start_time=time_type(12, 0),
-        end_time=time_type(13, 0),
+        start_time=time(12, 0),
+        end_time=time(13, 0),
         reason="Almoço",
         is_active=True
     )
@@ -498,7 +496,6 @@ def test_availability_break_divides_workday_correctly(client, test_db):
     # ARRANGE: Criar break recorrente no meio do dia
     # ============================================
     from app.models import ProfessionalBreak
-    from datetime import time as time_type
 
     target_day_of_week = setup["target_date"].weekday()
 
@@ -506,8 +503,8 @@ def test_availability_break_divides_workday_correctly(client, test_db):
         professional_id=setup["professional_id"],
         break_type="RECURRING",
         day_of_week=target_day_of_week,
-        start_time=time_type(12, 0),
-        end_time=time_type(13, 0),
+        start_time=time(12, 0),
+        end_time=time(13, 0),
         reason="Almoço",
         is_active=True
     )

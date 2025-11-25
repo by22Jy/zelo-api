@@ -2700,7 +2700,7 @@ def test_check_in_appointment_scenario_3_1_complete_flow(client, test_db):
     # ============================================
     # SETUP
     # ============================================
-    from datetime import date, timedelta, time as datetime_time
+    from datetime import date, timedelta
 
     setup = create_appointment_setup(
         client,
@@ -2743,7 +2743,7 @@ def test_check_in_appointment_scenario_3_1_complete_flow(client, test_db):
         Appointment.id == appointment_id
     ).first()
     appointment.appointment_date = yesterday
-    appointment.appointment_time = datetime_time(10, 0)
+    appointment.appointment_time = time(10, 0)
     test_db.commit()
 
     # ============================================
@@ -2972,12 +2972,12 @@ def test_cannot_check_in_already_completed(client, test_db):
 
     # HACK: Alterar data para ontem (permitir check-in)
     from app.models import Appointment
-    from datetime import date, timedelta, time as datetime_time
+    from datetime import date, timedelta
 
     yesterday = date.today() - timedelta(days=1)
     appointment = test_db.query(Appointment).filter(Appointment.id == appointment_id).first()
     appointment.appointment_date = yesterday
-    appointment.appointment_time = datetime_time(10, 0)
+    appointment.appointment_time = time(10, 0)
     test_db.commit()
 
     # Fazer primeiro check-in
@@ -3104,12 +3104,12 @@ def test_check_in_only_own_appointments(client, test_db):
 
     # HACK: Alterar data para ontem (permitir check-in) e atribuir ao segundo profissional
     from app.models import Appointment
-    from datetime import date, timedelta, time as datetime_time
+    from datetime import date, timedelta
 
     yesterday = date.today() - timedelta(days=1)
     appointment = test_db.query(Appointment).filter(Appointment.id == appointment_id).first()
     appointment.appointment_date = yesterday
-    appointment.appointment_time = datetime_time(10, 0)
+    appointment.appointment_time = time(10, 0)
 
     # Alterar professional_id para outro profissional (simular agendamento de outro)
     appointment.professional_id = second_prof["professional_id"]
@@ -3162,12 +3162,12 @@ def test_check_in_without_notes(client, test_db):
 
     # HACK: Alterar data para ontem (permitir check-in)
     from app.models import Appointment
-    from datetime import date, timedelta, time as datetime_time
+    from datetime import date, timedelta
 
     yesterday = date.today() - timedelta(days=1)
     appointment = test_db.query(Appointment).filter(Appointment.id == appointment_id).first()
     appointment.appointment_date = yesterday
-    appointment.appointment_time = datetime_time(10, 0)
+    appointment.appointment_time = time(10, 0)
     test_db.commit()
 
     # ============================================
@@ -3384,7 +3384,7 @@ def test_cannot_register_no_show_for_completed_appointment(client, test_db):
     # ============================================
     # SETUP
     # ============================================
-    from datetime import date, timedelta, time as datetime_time
+    from datetime import date, timedelta
 
     setup = create_appointment_setup(client, test_db)
 
@@ -3411,7 +3411,7 @@ def test_cannot_register_no_show_for_completed_appointment(client, test_db):
     yesterday = date.today() - timedelta(days=1)
     appointment = test_db.query(Appointment).filter(Appointment.id == appointment_id).first()
     appointment.appointment_date = yesterday
-    appointment.appointment_time = datetime_time(10, 0)
+    appointment.appointment_time = time(10, 0)
     test_db.commit()
 
     # Fazer check-in (marcar como COMPLETED)
