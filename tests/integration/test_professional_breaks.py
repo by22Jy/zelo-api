@@ -813,7 +813,7 @@ def test_ponctual_break_past_date_validation(
 
     Fluxo:
     1. Tentar criar break pontual com data de ontem
-    2. Validar erro 422 Unprocessable Entity (validação)
+    2. Validar erro 422 Unprocessable Content (validação)
     3. Validar mensagem de erro
     """
     headers = auth_salon_and_professional["headers"]
@@ -835,7 +835,7 @@ def test_ponctual_break_past_date_validation(
     )
 
     # Validar erro de validação
-    assert response.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
+    assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
 
     error_data = response.json()
     assert "detail" in error_data
@@ -847,7 +847,7 @@ def test_invalid_time_range(client, auth_salon_and_professional):
 
     Fluxo:
     1. Tentar criar break com end_time < start_time
-    2. Validar erro 422 Unprocessable Entity
+    2. Validar erro 422 Unprocessable Content
     """
     headers = auth_salon_and_professional["headers"]
 
@@ -866,7 +866,7 @@ def test_invalid_time_range(client, auth_salon_and_professional):
     )
 
     # Validar erro de validação
-    assert response.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
+    assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
 
     error_data = response.json()
     assert "detail" in error_data
