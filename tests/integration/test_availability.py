@@ -327,7 +327,7 @@ def test_availability_slots_format_and_ordering(client, test_db):
 # GRUPO 2: INTERVALO DE DESCANSO
 # ============================================
 
-def test_availability_excludes_break_time(client, test_db):
+def test_availability_excludes_break_time(client, test_db, create_recurring_break):
     """
     Testa que slots durante o horário de break NÃO aparecem.
 
@@ -342,22 +342,15 @@ def test_availability_excludes_break_time(client, test_db):
     # ============================================
     # ARRANGE: Criar break recorrente 12:00-13:00
     # ============================================
-    from app.models import ProfessionalBreak
-
-    # Calcular day_of_week baseado na target_date
     target_day_of_week = setup["target_date"].weekday()
 
-    professional_break = ProfessionalBreak(
-        professional_id=setup["professional_id"],
-        break_type="RECURRING",
+    professional_break = create_recurring_break(
+        professional=setup["professional_id"],
         day_of_week=target_day_of_week,
         start_time=time(12, 0),
         end_time=time(13, 0),
-        reason="Almoço",
-        is_active=True
+        reason="Almoço"
     )
-    test_db.add(professional_break)
-    test_db.commit()
 
     logger.debug(f"\n🔍 DEBUG: ProfessionalBreak recorrente criado 12:00-13:00 no dia {target_day_of_week}")
 
@@ -397,7 +390,7 @@ def test_availability_excludes_break_time(client, test_db):
     logger.info(f"✅ Nenhum dos {len(slots)} slots conflita com o break 12:00-13:00")
 
 
-def test_availability_professional_without_break_has_more_slots(client, test_db):
+def test_availability_professional_without_break_has_more_slots(client, test_db, create_recurring_break):
     """
     Testa que profissional SEM break tem mais slots disponíveis.
 
@@ -411,21 +404,15 @@ def test_availability_professional_without_break_has_more_slots(client, test_db)
     setup_with_break = create_availability_setup(client, test_db)
 
     # Criar break recorrente 12:00-13:00
-    from app.models import ProfessionalBreak
-
     target_day_of_week = setup_with_break["target_date"].weekday()
 
-    professional_break = ProfessionalBreak(
-        professional_id=setup_with_break["professional_id"],
-        break_type="RECURRING",
+    create_recurring_break(
+        professional=setup_with_break["professional_id"],
         day_of_week=target_day_of_week,
         start_time=time(12, 0),
         end_time=time(13, 0),
-        reason="Almoço",
-        is_active=True
+        reason="Almoço"
     )
-    test_db.add(professional_break)
-    test_db.commit()
 
     # Buscar disponibilidade COM break
     availability_data = {
@@ -473,7 +460,7 @@ def test_availability_professional_without_break_has_more_slots(client, test_db)
     logger.info(f"✅ Profissional SEM break tem {count_without_break - count_with_break} slots a mais")
 
 
-def test_availability_break_divides_workday_correctly(client, test_db):
+def test_availability_break_divides_workday_correctly(client, test_db, create_recurring_break):
     """
     Testa que o break divide o expediente corretamente.
 
@@ -495,21 +482,15 @@ def test_availability_break_divides_workday_correctly(client, test_db):
     # ============================================
     # ARRANGE: Criar break recorrente no meio do dia
     # ============================================
-    from app.models import ProfessionalBreak
-
     target_day_of_week = setup["target_date"].weekday()
 
-    professional_break = ProfessionalBreak(
-        professional_id=setup["professional_id"],
-        break_type="RECURRING",
+    create_recurring_break(
+        professional=setup["professional_id"],
         day_of_week=target_day_of_week,
         start_time=time(12, 0),
         end_time=time(13, 0),
-        reason="Almoço",
-        is_active=True
+        reason="Almoço"
     )
-    test_db.add(professional_break)
-    test_db.commit()
 
     # ============================================
     # ACT: Buscar disponibilidade

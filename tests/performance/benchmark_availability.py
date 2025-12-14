@@ -131,10 +131,24 @@ def create_benchmark_setup(client, test_db) -> Dict:
         "day_of_week": 0,
         "start_time": "08:00:00",
         "end_time": "18:00:00",
-        "break_start": "12:00:00",
-        "break_end": "13:00:00",
         "is_available": True
     })
+
+    # Criar break recorrente 12:00-13:00 (direto no banco)
+    from app.models import ProfessionalBreak
+    from app.models.professional_break import BreakType
+
+    professional_break = ProfessionalBreak(
+        professional_id=professional_id,
+        break_type=BreakType.RECURRING,
+        day_of_week=0,  # Segunda-feira
+        start_time=dt_time(12, 0),
+        end_time=dt_time(13, 0),
+        reason="Almoço",
+        is_active=True
+    )
+    test_db.add(professional_break)
+    test_db.commit()
 
     # Calcular próxima segunda-feira
     today = date.today()

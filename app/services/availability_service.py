@@ -363,8 +363,7 @@ class AvailabilityService:
                     }
                 )
 
-        # Breaks agora vêm exclusivamente de ProfessionalBreak
-        # Não há fallback para WorkSchedule.break_start/break_end
+        # Breaks vêm exclusivamente de ProfessionalBreak
 
         # ================================================
         # CAMADA 5: FILTRAR SLOTS DISPONÍVEIS
@@ -806,8 +805,7 @@ class AvailabilityService:
                     }
                 )
 
-        # Breaks agora vêm exclusivamente de ProfessionalBreak
-        # Não há fallback para WorkSchedule.break_start/break_end
+        # Breaks vêm exclusivamente de ProfessionalBreak
 
         if False:  # Legacy code removed
             logger.debug(

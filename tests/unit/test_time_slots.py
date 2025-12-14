@@ -364,8 +364,7 @@ class TestIsSlotAvailable:
         assert is_slot_available(
             slot_start=time(9, 0),
             slot_end=time(9, 30),
-            break_start=time(12, 0),
-            break_end=time(13, 0),
+            break_ranges=[(time(12, 0), time(13, 0))],
             occupied_ranges=[]
         ) is True
 
@@ -374,8 +373,7 @@ class TestIsSlotAvailable:
         assert is_slot_available(
             slot_start=time(12, 0),
             slot_end=time(12, 30),
-            break_start=time(12, 0),
-            break_end=time(13, 0),
+            break_ranges=[(time(12, 0), time(13, 0))],
             occupied_ranges=[]
         ) is False
 
@@ -384,8 +382,7 @@ class TestIsSlotAvailable:
         assert is_slot_available(
             slot_start=time(10, 0),
             slot_end=time(10, 30),
-            break_start=None,
-            break_end=None,
+            break_ranges=None,
             occupied_ranges=[(time(10, 0), time(10, 30))]
         ) is False
 
@@ -396,29 +393,25 @@ class TestIsSlotAvailable:
         assert is_slot_available(
             slot_start=time(9, 0),
             slot_end=time(9, 30),
-            break_start=None,
-            break_end=None,
+            break_ranges=None,
             occupied_ranges=[]
         ) is True
 
-    def test_slot_with_only_break_start_none(self):
-        """Testa com apenas break_start None."""
-        # Comportamento atual: Se um é None, ignora break
+    def test_slot_with_empty_break_list(self):
+        """Testa com lista de breaks vazia."""
         assert is_slot_available(
             slot_start=time(12, 15),
             slot_end=time(12, 45),
-            break_start=None,
-            break_end=time(13, 0),
+            break_ranges=[],
             occupied_ranges=[]
         ) is True
 
-    def test_slot_with_only_break_end_none(self):
-        """Testa com apenas break_end None."""
+    def test_slot_with_break_ranges_none(self):
+        """Testa com break_ranges=None."""
         assert is_slot_available(
             slot_start=time(12, 15),
             slot_end=time(12, 45),
-            break_start=time(12, 0),
-            break_end=None,
+            break_ranges=None,
             occupied_ranges=[]
         ) is True
 
@@ -430,8 +423,7 @@ class TestIsSlotAvailable:
         assert is_slot_available(
             slot_start=time(11, 30),
             slot_end=time(12, 30),
-            break_start=time(12, 0),
-            break_end=time(13, 0),
+            break_ranges=[(time(12, 0), time(13, 0))],
             occupied_ranges=[]
         ) is False
 
@@ -441,8 +433,7 @@ class TestIsSlotAvailable:
         assert is_slot_available(
             slot_start=time(11, 30),
             slot_end=time(12, 0),
-            break_start=time(12, 0),
-            break_end=time(13, 0),
+            break_ranges=[(time(12, 0), time(13, 0))],
             occupied_ranges=[]
         ) is True  # Não sobrepõe (apenas toca)
 
@@ -452,8 +443,7 @@ class TestIsSlotAvailable:
         assert is_slot_available(
             slot_start=time(13, 0),
             slot_end=time(13, 30),
-            break_start=time(12, 0),
-            break_end=time(13, 0),
+            break_ranges=[(time(12, 0), time(13, 0))],
             occupied_ranges=[]
         ) is True  # Não sobrepõe
 
@@ -464,8 +454,7 @@ class TestIsSlotAvailable:
         assert is_slot_available(
             slot_start=time(10, 30),
             slot_end=time(11, 0),
-            break_start=None,
-            break_end=None,
+            break_ranges=None,
             occupied_ranges=[
                 (time(9, 0), time(9, 30)),
                 (time(10, 0), time(10, 30)),
@@ -478,8 +467,7 @@ class TestIsSlotAvailable:
         assert is_slot_available(
             slot_start=time(10, 15),
             slot_end=time(10, 45),
-            break_start=None,
-            break_end=None,
+            break_ranges=None,
             occupied_ranges=[
                 (time(9, 0), time(9, 30)),
                 (time(10, 0), time(10, 30)),  # Conflita
@@ -494,8 +482,7 @@ class TestIsSlotAvailable:
         assert is_slot_available(
             slot_start=time(9, 30),
             slot_end=time(10, 0),
-            break_start=time(12, 0),
-            break_end=time(13, 0),
+            break_ranges=[(time(12, 0), time(13, 0))],
             occupied_ranges=[
                 (time(9, 0), time(9, 30)),
                 (time(10, 0), time(10, 30))
@@ -507,8 +494,7 @@ class TestIsSlotAvailable:
         assert is_slot_available(
             slot_start=time(12, 15),
             slot_end=time(12, 45),
-            break_start=time(12, 0),
-            break_end=time(13, 0),
+            break_ranges=[(time(12, 0), time(13, 0))],
             occupied_ranges=[
                 (time(9, 0), time(9, 30)),
                 (time(10, 0), time(10, 30))
@@ -520,8 +506,7 @@ class TestIsSlotAvailable:
         assert is_slot_available(
             slot_start=time(10, 15),
             slot_end=time(10, 45),
-            break_start=time(12, 0),
-            break_end=time(13, 0),
+            break_ranges=[(time(12, 0), time(13, 0))],
             occupied_ranges=[
                 (time(10, 0), time(10, 30))
             ]
@@ -534,8 +519,7 @@ class TestIsSlotAvailable:
         assert is_slot_available(
             slot_start=time(9, 0),
             slot_end=time(9, 30),
-            break_start=None,
-            break_end=None,
+            break_ranges=None,
             occupied_ranges=[]
         ) is True
 
@@ -596,40 +580,6 @@ class TestIsSlotAvailableMultipleBreaks:
             break_ranges=[],
             occupied_ranges=[]
         ) is True
-
-    def test_backward_compatibility_with_warning(self):
-        """Testa que parâmetros antigos ainda funcionam mas emitem warning."""
-        import warnings
-
-        with warnings.catch_warnings(record=True) as w:
-            warnings.simplefilter("always")
-
-            result = is_slot_available(
-                slot_start=time(12, 0),
-                slot_end=time(12, 30),
-                break_start=time(12, 0),
-                break_end=time(13, 0),
-                occupied_ranges=[]
-            )
-
-            assert result is False
-            assert len(w) == 1
-            assert issubclass(w[0].category, DeprecationWarning)
-            assert "deprecated" in str(w[0].message).lower()
-
-    def test_break_ranges_overrides_legacy(self):
-        """Testa que break_ranges tem prioridade sobre parâmetros antigos."""
-        # Se ambos forem fornecidos, break_ranges deve ter prioridade
-        assert is_slot_available(
-            slot_start=time(9, 0),
-            slot_end=time(9, 30),
-            break_start=time(12, 0),      # Não conflitaria
-            break_end=time(13, 0),
-            break_ranges=[                # Mas este CONFLITA
-                (time(9, 0), time(9, 30))
-            ],
-            occupied_ranges=[]
-        ) is False
 
     def test_multiple_breaks_with_occupied(self):
         """Testa múltiplos breaks combinados com horários ocupados."""
@@ -698,41 +648,6 @@ class TestRoundTimeToInterval:
         assert result == time(9, 30)
 
 
-# ============================================
-# TESTES DE REGRESSÃO
-# ============================================
-
-class TestRegressionTests:
-    """
-    Testes de regressão para garantir comportamento após Fase 3.
-
-    IMPORTANTE: Todos estes testes devem CONTINUAR PASSANDO após
-    as modificações da Fase 3 (backward compatibility).
-    """
-
-    def test_backward_compatibility_single_break(self):
-        """
-        Testa que comportamento atual (single break) continua funcionando.
-
-        Após Fase 3, break_start e break_end devem ser deprecated mas funcionais.
-        """
-        # Cenário: Dia de trabalho 09:00-18:00, break 12:00-13:00
-        # Ocupados: 10:00-10:30, 14:00-14:30
-
-        occupied = [
-            (time(10, 0), time(10, 30)),
-            (time(14, 0), time(14, 30))
-        ]
-
-        # Slots que devem estar disponíveis
-        assert is_slot_available(time(9, 0), time(9, 30), time(12, 0), time(13, 0), occupied) is True
-        assert is_slot_available(time(11, 30), time(12, 0), time(12, 0), time(13, 0), occupied) is True
-        assert is_slot_available(time(13, 0), time(13, 30), time(12, 0), time(13, 0), occupied) is True
-
-        # Slots que devem estar indisponíveis
-        assert is_slot_available(time(12, 0), time(12, 30), time(12, 0), time(13, 0), occupied) is False  # Break
-        assert is_slot_available(time(10, 0), time(10, 30), time(12, 0), time(13, 0), occupied) is False  # Ocupado
-        assert is_slot_available(time(14, 0), time(14, 30), time(12, 0), time(13, 0), occupied) is False  # Ocupado
 
 
 # ============================================

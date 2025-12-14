@@ -1341,7 +1341,7 @@ def test_appointment_rejects_outside_work_hours(client, test_db):
     assert response_after.status_code in [status.HTTP_400_BAD_REQUEST, status.HTTP_409_CONFLICT]
 
 
-def test_appointment_rejects_during_break_time(client, test_db):
+def test_appointment_rejects_during_break_time(client, test_db, create_recurring_break):
     """
     Testa que não é possível agendar durante intervalo de descanso.
 
@@ -1358,21 +1358,15 @@ def test_appointment_rejects_during_break_time(client, test_db):
     # ============================================
     # ARRANGE - Criar break recorrente 12:00-13:00
     # ============================================
-    from app.models import ProfessionalBreak
-
     target_day_of_week = setup["target_date"].weekday()
 
-    professional_break = ProfessionalBreak(
-        professional_id=setup["professional_id"],
-        break_type="RECURRING",
+    create_recurring_break(
+        professional=setup["professional_id"],
         day_of_week=target_day_of_week,
         start_time=time(12, 0),
         end_time=time(13, 0),
-        reason="Almoço",
-        is_active=True
+        reason="Almoço"
     )
-    test_db.add(professional_break)
-    test_db.commit()
 
     # ============================================
     # ACT - Tentar agendar durante o break
