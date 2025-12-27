@@ -23,6 +23,7 @@ from datetime import date, time, datetime, timedelta, timezone
 from typing import List, Optional, Tuple, Dict
 
 from app.core.cache import cached
+from app.core.config import settings
 from app.models import (
     Professional,
     Service,
@@ -43,6 +44,7 @@ from app.core.exceptions import (
     ProfessionalNotFoundException,
     InvalidOperationException
 )
+from app.services.professional_break_service import ProfessionalBreakService
 
 logger = logging.getLogger(__name__)
 
@@ -305,20 +307,78 @@ class AvailabilityService:
         ]
         
         # ================================================
+        # CAMADA 4.5: BUSCAR BREAKS CUSTOMIZADOS
+        # ================================================
+
+        # Buscar breaks customizados se feature flag habilitada E salão permite
+        if settings.USE_CUSTOM_BREAKS and salon.allow_custom_breaks:
+            professional_breaks = ProfessionalBreakService.get_active_breaks_for_date(
+                db=db,
+                professional_id=professional.id,
+                target_date=target_date
+            )
+
+            # Converter para break_ranges
+            break_ranges = [
+                (brk.start_time, brk.end_time)
+                for brk in professional_breaks
+            ]
+
+            logger.info(
+                "Using custom breaks for availability calculation",
+                extra={
+                    "event": "custom_breaks_usage",
+                    "professional_id": professional.id,
+                    "salon_id": salon.id,
+                    "target_date": str(target_date),
+                    "breaks_count": len(professional_breaks),
+                    "system": "custom_breaks"
+                }
+            )
+        else:
+            # Feature desabilitada ou salão não permite: usar lista vazia
+            break_ranges = []
+
+            # Log informando qual o motivo de não usar custom breaks
+            if not settings.USE_CUSTOM_BREAKS:
+                logger.warning(
+                    "Custom breaks feature is DISABLED globally",
+                    extra={
+                        "event": "custom_breaks_disabled",
+                        "salon_id": salon.id,
+                        "professional_id": professional.id,
+                        "feature_flag": "USE_CUSTOM_BREAKS",
+                        "system": "legacy"
+                    }
+                )
+            elif not salon.allow_custom_breaks:
+                logger.info(
+                    "Salon does not allow custom breaks, using legacy system",
+                    extra={
+                        "event": "custom_breaks_disabled_salon",
+                        "salon_id": salon.id,
+                        "salon_name": salon.name,
+                        "professional_id": professional.id,
+                        "system": "legacy"
+                    }
+                )
+
+        # Breaks vêm exclusivamente de ProfessionalBreak
+
+        # ================================================
         # CAMADA 5: FILTRAR SLOTS DISPONÍVEIS
         # ================================================
-        
+
         available_slots = []
-        
+
         for slot_start, slot_end in candidate_slots:
             # Verificar se slot está disponível considerando:
-            # - Break do profissional
+            # - Breaks customizados do profissional (ou break padrão)
             # - Agendamentos existentes
             if is_slot_available(
                 slot_start=slot_start,
                 slot_end=slot_end,
-                break_start=work_schedule.break_start,
-                break_end=work_schedule.break_end,
+                break_ranges=break_ranges,
                 occupied_ranges=occupied_ranges
             ):
                 available_slots.append({
@@ -432,14 +492,19 @@ class AvailabilityService:
             ...     print(f"Slot indisponível: {reason}")
         """
         
-        # Buscar serviço
+        # Buscar serviço e salão
         service = db.query(Service).filter(
             Service.id == service_id,
             Service.salon_id == salon_id
         ).first()
-        
+
         if not service:
             return False, "Serviço não encontrado"
+
+        # Buscar salão para verificar feature flag
+        salon = db.query(Salon).filter(Salon.id == salon_id).first()
+        if not salon:
+            return False, "Salão não encontrado"
         
         # Calcular end_time
         slot_end = add_minutes_to_time(appointment_time, service.duration_minutes)
@@ -495,13 +560,82 @@ class AvailabilityService:
                 (appt.appointment_time, appt.end_time)
                 for appt in existing
             ]
-            
+
+            # Buscar breaks customizados se feature flag habilitada E salão permite
+            if settings.USE_CUSTOM_BREAKS and salon.allow_custom_breaks:
+                professional_breaks = ProfessionalBreakService.get_active_breaks_for_date(
+                    db=db,
+                    professional_id=prof.id,
+                    target_date=appointment_date
+                )
+
+                # Converter para break_ranges
+                break_ranges = [
+                    (brk.start_time, brk.end_time)
+                    for brk in professional_breaks
+                ]
+
+                logger.info(
+                    "Using custom breaks for slot availability check",
+                    extra={
+                        "event": "custom_breaks_usage",
+                        "professional_id": prof.id,
+                        "salon_id": salon.id,
+                        "target_date": str(appointment_date),
+                        "breaks_count": len(professional_breaks),
+                        "system": "custom_breaks",
+                        "context": "check_slot_availability"
+                    }
+                )
+            else:
+                # Feature desabilitada ou salão não permite: usar lista vazia
+                break_ranges = []
+
+                # Log informando qual o motivo de não usar custom breaks
+                if not settings.USE_CUSTOM_BREAKS:
+                    logger.debug(
+                        "Custom breaks feature is DISABLED globally (check_slot_availability)",
+                        extra={
+                            "event": "custom_breaks_disabled",
+                            "salon_id": salon.id,
+                            "professional_id": prof.id,
+                            "system": "legacy",
+                            "context": "check_slot_availability"
+                        }
+                    )
+                elif not salon.allow_custom_breaks:
+                    logger.debug(
+                        "Salon does not allow custom breaks (check_slot_availability)",
+                        extra={
+                            "event": "custom_breaks_disabled_salon",
+                            "salon_id": salon.id,
+                            "professional_id": prof.id,
+                            "system": "legacy",
+                            "context": "check_slot_availability"
+                        }
+                    )
+
+            # Breaks agora vêm exclusivamente de ProfessionalBreak
+            # Não há fallback para WorkSchedule.break_start/break_end
+
+            if False:  # Legacy code removed
+                logger.debug(
+                    "Legacy WorkSchedule break code removed",
+                    extra={
+                        "event": "custom_breaks_fallback",
+                        "professional_id": prof.id,
+                        "salon_id": salon.id,
+                        "target_date": str(appointment_date),
+                        "system": "legacy_fallback",
+                        "context": "check_slot_availability"
+                    }
+                )
+
             # Verificar disponibilidade
             if is_slot_available(
                 slot_start=appointment_time,
                 slot_end=slot_end,
-                break_start=work_schedule.break_start,
-                break_end=work_schedule.break_end,
+                break_ranges=break_ranges,
                 occupied_ranges=occupied_ranges
             ):
                 # Encontrou profissional disponível!
@@ -534,28 +668,33 @@ class AvailabilityService:
             Professional disponível ou None
         """
         
-        # Buscar serviço
+        # Buscar serviço e salão
         service = db.query(Service).filter(
             Service.id == service_id,
             Service.salon_id == salon_id
         ).first()
-        
+
         if not service:
             return None
-        
+
+        salon = db.query(Salon).filter(Salon.id == salon_id).first()
+        if not salon:
+            return None
+
         # Calcular end_time
         slot_end = add_minutes_to_time(appointment_time, service.duration_minutes)
-        
+
         # Buscar profissionais que prestam o serviço
         professionals = AvailabilityService._get_professionals_for_service(
             db, salon_id, service_id
         )
-        
+
         # Tentar cada profissional
         for prof in professionals:
             available, _ = AvailabilityService._is_professional_available(
                 db=db,
                 professional=prof,
+                salon=salon,
                 appointment_date=appointment_date,
                 slot_start=appointment_time,
                 slot_end=slot_end
@@ -570,13 +709,14 @@ class AvailabilityService:
     def _is_professional_available(
         db: Session,
         professional: Professional,
+        salon: Salon,
         appointment_date: date,
         slot_start: time,
         slot_end: time
     ) -> Tuple[bool, Optional[str]]:
         """
         Verifica se profissional está disponível em determinado slot.
-        
+
         Helper interno usado por find_available_professional.
         """
         
@@ -610,15 +750,83 @@ class AvailabilityService:
             (appt.appointment_time, appt.end_time)
             for appt in existing
         ]
-        
+
+        # Buscar breaks customizados se feature flag habilitada E salão permite
+        if settings.USE_CUSTOM_BREAKS and salon.allow_custom_breaks:
+            professional_breaks = ProfessionalBreakService.get_active_breaks_for_date(
+                db=db,
+                professional_id=professional.id,
+                target_date=appointment_date
+            )
+
+            # Converter para break_ranges
+            break_ranges = [
+                (brk.start_time, brk.end_time)
+                for brk in professional_breaks
+            ]
+
+            logger.debug(
+                "Using custom breaks for professional availability check",
+                extra={
+                    "event": "custom_breaks_usage",
+                    "professional_id": professional.id,
+                    "salon_id": salon.id,
+                    "target_date": str(appointment_date),
+                    "breaks_count": len(professional_breaks),
+                    "system": "custom_breaks",
+                    "context": "_is_professional_available"
+                }
+            )
+        else:
+            # Feature desabilitada ou salão não permite: usar lista vazia
+            break_ranges = []
+
+            # Log informando qual o motivo de não usar custom breaks
+            if not settings.USE_CUSTOM_BREAKS:
+                logger.debug(
+                    "Custom breaks feature is DISABLED globally (_is_professional_available)",
+                    extra={
+                        "event": "custom_breaks_disabled",
+                        "salon_id": salon.id,
+                        "professional_id": professional.id,
+                        "system": "legacy",
+                        "context": "_is_professional_available"
+                    }
+                )
+            elif not salon.allow_custom_breaks:
+                logger.debug(
+                    "Salon does not allow custom breaks (_is_professional_available)",
+                    extra={
+                        "event": "custom_breaks_disabled_salon",
+                        "salon_id": salon.id,
+                        "professional_id": professional.id,
+                        "system": "legacy",
+                        "context": "_is_professional_available"
+                    }
+                )
+
+        # Breaks vêm exclusivamente de ProfessionalBreak
+
+        if False:  # Legacy code removed
+            logger.debug(
+                "Legacy WorkSchedule break code removed",
+                extra={
+                    "event": "custom_breaks_fallback",
+                    "professional_id": professional.id,
+                    "salon_id": salon.id,
+                    "target_date": str(appointment_date),
+                    "system": "legacy_fallback",
+                    "context": "_is_professional_available"
+                }
+            )
+
         # Verificar disponibilidade
         if is_slot_available(
             slot_start=slot_start,
             slot_end=slot_end,
-            break_start=work_schedule.break_start,
-            break_end=work_schedule.break_end,
+            break_ranges=break_ranges,
             occupied_ranges=occupied_ranges
         ):
             return True, None
-        
+
         return False, "Horário ocupado"

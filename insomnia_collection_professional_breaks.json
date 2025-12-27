@@ -1,0 +1,415 @@
+{
+  "_type": "export",
+  "__export_format": 4,
+  "__export_date": "2025-11-21T00:00:00.000Z",
+  "__export_source": "insomnia.desktop.app:v2023.5.8",
+  "resources": [
+    {
+      "_id": "wrk_professional_breaks",
+      "_type": "workspace",
+      "name": "Zelo API - Professional Breaks",
+      "description": "Coleção de endpoints para gerenciamento de intervalos customizados de profissionais",
+      "scope": "collection"
+    },
+    {
+      "_id": "env_base",
+      "_type": "environment",
+      "name": "Base Environment",
+      "data": {
+        "base_url": "http://localhost:8000/api/v1",
+        "auth_token": "",
+        "professional_id": "",
+        "break_id": ""
+      },
+      "dataPropertyOrder": {
+        "&": ["base_url", "auth_token", "professional_id", "break_id"]
+      },
+      "color": null,
+      "isPrivate": false,
+      "metaSortKey": 1,
+      "parentId": "wrk_professional_breaks"
+    },
+    {
+      "_id": "env_dev",
+      "_type": "environment",
+      "name": "Development",
+      "data": {
+        "base_url": "http://localhost:8000/api/v1"
+      },
+      "dataPropertyOrder": {
+        "&": ["base_url"]
+      },
+      "color": "#7d69cb",
+      "isPrivate": false,
+      "metaSortKey": 2,
+      "parentId": "env_base"
+    },
+    {
+      "_id": "env_staging",
+      "_type": "environment",
+      "name": "Staging",
+      "data": {
+        "base_url": "https://staging.zelo-api.com/api/v1"
+      },
+      "dataPropertyOrder": {
+        "&": ["base_url"]
+      },
+      "color": "#f39c12",
+      "isPrivate": false,
+      "metaSortKey": 3,
+      "parentId": "env_base"
+    },
+    {
+      "_id": "env_production",
+      "_type": "environment",
+      "name": "Production",
+      "data": {
+        "base_url": "https://api.zelo.com/api/v1"
+      },
+      "dataPropertyOrder": {
+        "&": ["base_url"]
+      },
+      "color": "#e74c3c",
+      "isPrivate": false,
+      "metaSortKey": 4,
+      "parentId": "env_base"
+    },
+    {
+      "_id": "fld_auth",
+      "_type": "request_group",
+      "name": "0. Autenticação",
+      "description": "Endpoints para obter token de autenticação",
+      "environment": {},
+      "environmentPropertyOrder": null,
+      "metaSortKey": 1,
+      "parentId": "wrk_professional_breaks"
+    },
+    {
+      "_id": "req_login",
+      "_type": "request",
+      "name": "Login Professional",
+      "description": "Obter token JWT para autenticação nos demais endpoints",
+      "url": "{{ _.base_url }}/auth/login",
+      "method": "POST",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"email\": \"professional@example.com\",\n  \"password\": \"password123\"\n}"
+      },
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "authentication": {},
+      "metaSortKey": 1,
+      "isPrivate": false,
+      "parentId": "fld_auth"
+    },
+    {
+      "_id": "fld_recurring",
+      "_type": "request_group",
+      "name": "1. Intervalos Recorrentes",
+      "description": "Criar e gerenciar intervalos que se repetem semanalmente",
+      "environment": {},
+      "environmentPropertyOrder": null,
+      "metaSortKey": 2,
+      "parentId": "wrk_professional_breaks"
+    },
+    {
+      "_id": "req_create_recurring",
+      "_type": "request",
+      "name": "Criar Intervalo Recorrente",
+      "description": "Cria um intervalo que se repete toda semana no dia especificado.\n\nExemplo: Almoço toda segunda-feira das 12h às 13h",
+      "url": "{{ _.base_url }}/professionals/me/breaks/recurring",
+      "method": "POST",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"day_of_week\": 0,\n  \"start_time\": \"12:00:00\",\n  \"end_time\": \"13:00:00\",\n  \"reason\": \"Almoço\",\n  \"is_active\": true\n}"
+      },
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.auth_token }}"
+        }
+      ],
+      "authentication": {},
+      "metaSortKey": 1,
+      "isPrivate": false,
+      "parentId": "fld_recurring"
+    },
+    {
+      "_id": "req_create_recurring_example2",
+      "_type": "request",
+      "name": "Criar Intervalo Recorrente (Reunião Semanal)",
+      "description": "Exemplo: Bloquear toda quarta-feira das 14h às 15h para reunião de equipe",
+      "url": "{{ _.base_url }}/professionals/me/breaks/recurring",
+      "method": "POST",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"day_of_week\": 2,\n  \"start_time\": \"14:00:00\",\n  \"end_time\": \"15:00:00\",\n  \"reason\": \"Reunião de equipe\",\n  \"is_active\": true\n}"
+      },
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.auth_token }}"
+        }
+      ],
+      "authentication": {},
+      "metaSortKey": 2,
+      "isPrivate": false,
+      "parentId": "fld_recurring"
+    },
+    {
+      "_id": "fld_ponctual",
+      "_type": "request_group",
+      "name": "2. Intervalos Pontuais",
+      "description": "Criar e gerenciar intervalos em datas específicas",
+      "environment": {},
+      "environmentPropertyOrder": null,
+      "metaSortKey": 3,
+      "parentId": "wrk_professional_breaks"
+    },
+    {
+      "_id": "req_create_ponctual",
+      "_type": "request",
+      "name": "Criar Intervalo Pontual",
+      "description": "Cria um intervalo em data específica.\n\nExemplo: Bloquear dia 15/12/2025 das 10h às 12h para consulta médica",
+      "url": "{{ _.base_url }}/professionals/me/breaks/ponctual",
+      "method": "POST",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"break_date\": \"2025-12-15\",\n  \"start_time\": \"10:00:00\",\n  \"end_time\": \"12:00:00\",\n  \"reason\": \"Consulta médica\",\n  \"is_active\": true\n}"
+      },
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.auth_token }}"
+        }
+      ],
+      "authentication": {},
+      "metaSortKey": 1,
+      "isPrivate": false,
+      "parentId": "fld_ponctual"
+    },
+    {
+      "_id": "req_create_ponctual_example2",
+      "_type": "request",
+      "name": "Criar Intervalo Pontual (Dia Completo)",
+      "description": "Exemplo: Bloquear dia completo (25/12/2025) para feriado",
+      "url": "{{ _.base_url }}/professionals/me/breaks/ponctual",
+      "method": "POST",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"break_date\": \"2025-12-25\",\n  \"start_time\": \"08:00:00\",\n  \"end_time\": \"18:00:00\",\n  \"reason\": \"Feriado - Natal\",\n  \"is_active\": true\n}"
+      },
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.auth_token }}"
+        }
+      ],
+      "authentication": {},
+      "metaSortKey": 2,
+      "isPrivate": false,
+      "parentId": "fld_ponctual"
+    },
+    {
+      "_id": "fld_list",
+      "_type": "request_group",
+      "name": "3. Listar Intervalos",
+      "description": "Consultar intervalos configurados",
+      "environment": {},
+      "environmentPropertyOrder": null,
+      "metaSortKey": 4,
+      "parentId": "wrk_professional_breaks"
+    },
+    {
+      "_id": "req_list_active",
+      "_type": "request",
+      "name": "Listar Intervalos Ativos",
+      "description": "Retorna apenas intervalos ativos do profissional autenticado",
+      "url": "{{ _.base_url }}/professionals/me/breaks",
+      "method": "GET",
+      "body": {},
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.auth_token }}"
+        }
+      ],
+      "authentication": {},
+      "metaSortKey": 1,
+      "isPrivate": false,
+      "parentId": "fld_list"
+    },
+    {
+      "_id": "req_list_all",
+      "_type": "request",
+      "name": "Listar Todos os Intervalos",
+      "description": "Retorna todos os intervalos, incluindo desativados",
+      "url": "{{ _.base_url }}/professionals/me/breaks",
+      "method": "GET",
+      "body": {},
+      "parameters": [
+        {
+          "name": "include_inactive",
+          "value": "true"
+        }
+      ],
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.auth_token }}"
+        }
+      ],
+      "authentication": {},
+      "metaSortKey": 2,
+      "isPrivate": false,
+      "parentId": "fld_list"
+    },
+    {
+      "_id": "fld_update",
+      "_type": "request_group",
+      "name": "4. Atualizar Intervalos",
+      "description": "Modificar intervalos existentes",
+      "environment": {},
+      "environmentPropertyOrder": null,
+      "metaSortKey": 5,
+      "parentId": "wrk_professional_breaks"
+    },
+    {
+      "_id": "req_update_break",
+      "_type": "request",
+      "name": "Atualizar Intervalo",
+      "description": "Atualiza horários ou motivo de um intervalo existente.\n\nNOTA: Não é possível alterar break_type, day_of_week ou break_date",
+      "url": "{{ _.base_url }}/professionals/me/breaks/{{ _.break_id }}",
+      "method": "PUT",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"start_time\": \"12:30:00\",\n  \"end_time\": \"13:30:00\",\n  \"reason\": \"Almoço (atualizado)\",\n  \"is_active\": true\n}"
+      },
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.auth_token }}"
+        }
+      ],
+      "authentication": {},
+      "metaSortKey": 1,
+      "isPrivate": false,
+      "parentId": "fld_update"
+    },
+    {
+      "_id": "req_deactivate_break",
+      "_type": "request",
+      "name": "Desativar Intervalo",
+      "description": "Desativa temporariamente um intervalo sem deletá-lo",
+      "url": "{{ _.base_url }}/professionals/me/breaks/{{ _.break_id }}",
+      "method": "PUT",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"is_active\": false\n}"
+      },
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.auth_token }}"
+        }
+      ],
+      "authentication": {},
+      "metaSortKey": 2,
+      "isPrivate": false,
+      "parentId": "fld_update"
+    },
+    {
+      "_id": "req_reactivate_break",
+      "_type": "request",
+      "name": "Reativar Intervalo",
+      "description": "Reativa um intervalo previamente desativado",
+      "url": "{{ _.base_url }}/professionals/me/breaks/{{ _.break_id }}",
+      "method": "PUT",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"is_active\": true\n}"
+      },
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        },
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.auth_token }}"
+        }
+      ],
+      "authentication": {},
+      "metaSortKey": 3,
+      "isPrivate": false,
+      "parentId": "fld_update"
+    },
+    {
+      "_id": "fld_delete",
+      "_type": "request_group",
+      "name": "5. Deletar Intervalos",
+      "description": "Remover (soft delete) intervalos",
+      "environment": {},
+      "environmentPropertyOrder": null,
+      "metaSortKey": 6,
+      "parentId": "wrk_professional_breaks"
+    },
+    {
+      "_id": "req_delete_break",
+      "_type": "request",
+      "name": "Deletar Intervalo",
+      "description": "Marca o intervalo como inativo (soft delete).\n\nO intervalo não é removido do banco, apenas desativado.",
+      "url": "{{ _.base_url }}/professionals/me/breaks/{{ _.break_id }}",
+      "method": "DELETE",
+      "body": {},
+      "parameters": [],
+      "headers": [
+        {
+          "name": "Authorization",
+          "value": "Bearer {{ _.auth_token }}"
+        }
+      ],
+      "authentication": {},
+      "metaSortKey": 1,
+      "isPrivate": false,
+      "parentId": "fld_delete"
+    }
+  ]
+}

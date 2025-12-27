@@ -11,6 +11,9 @@ Testa o fluxo completo:
 """
 
 from fastapi import status
+from app.core.logging_config import get_logger
+
+logger = get_logger(__name__)
 
 
 # ============================================
@@ -72,8 +75,8 @@ def test_create_professional(client, test_db):
     # ============================================
 
     # 🔍 DEBUG: Ver URL completa
-    print("\n🔍 Fazendo POST para: /api/v1/professionals")
-    print(f"🔍 Dados enviados: {professional_data}")
+    logger.debug("\n🔍 Fazendo POST para: /api/v1/professionals")
+    logger.debug(f"🔍 Dados enviados: {professional_data}")
 
     response = client.post(
         "/api/v1/professionals",
@@ -82,8 +85,8 @@ def test_create_professional(client, test_db):
     )
 
     # 🔍 DEBUG: Ver resposta
-    print(f"🔍 Status Code: {response.status_code}")
-    print(f"🔍 Resposta: {response.json()}")
+    logger.debug(f"🔍 Status Code: {response.status_code}")
+    logger.debug(f"🔍 Resposta: {response.json()}")
 
     # ============================================
     # ASSERT - Verificar resultados

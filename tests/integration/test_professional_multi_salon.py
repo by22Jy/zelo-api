@@ -12,6 +12,9 @@ Testa:
 """
 
 from fastapi import status
+from app.core.logging_config import get_logger
+
+logger = get_logger(__name__)
 
 
 # ============================================
@@ -113,13 +116,13 @@ def test_professional_can_work_in_multiple_salons(client, test_db):
     # ============================================
 
     # 🔍 DEBUG
-    print("\n🔍 Criando profissional no Salão A")
+    logger.debug("\n🔍 Criando profissional no Salão A")
     response_a = client.post("/api/v1/professionals", json=professional_data, headers=headers_a)
-    print(f"🔍 Salão A - Status: {response_a.status_code}")
+    logger.debug(f"🔍 Salão A - Status: {response_a.status_code}")
 
-    print("🔍 Criando MESMO profissional no Salão B")
+    logger.debug("🔍 Criando MESMO profissional no Salão B")
     response_b = client.post("/api/v1/professionals", json=professional_data, headers=headers_b)
-    print(f"🔍 Salão B - Status: {response_b.status_code}")
+    logger.debug(f"🔍 Salão B - Status: {response_b.status_code}")
 
     # ============================================
     # ASSERT - Ambos devem ser criados com sucesso
@@ -159,7 +162,7 @@ def test_professional_can_work_in_multiple_salons(client, test_db):
     link_ids = {link.id for link in all_links}
     assert len(link_ids) == 2  # IDs únicos
 
-    print("✅ Profissional pode trabalhar em múltiplos salões!")
+    logger.info("✅ Profissional pode trabalhar em múltiplos salões!")
 
 
 def test_professional_login_shows_multiple_salons(client, test_db):
@@ -205,8 +208,8 @@ def test_professional_login_shows_multiple_salons(client, test_db):
     # ============================================
 
     # 🔍 DEBUG
-    print(f"\n🔍 Login response status: {login_response.status_code}")
-    print(f"🔍 Login response: {login_response.json()}")
+    logger.debug(f"\n🔍 Login response status: {login_response.status_code}")
+    logger.debug(f"🔍 Login response: {login_response.json()}")
 
     assert login_response.status_code == status.HTTP_200_OK
 
@@ -225,7 +228,7 @@ def test_professional_login_shows_multiple_salons(client, test_db):
     assert salon_a["salon_id"] in salon_ids_in_response
     assert salon_b["salon_id"] in salon_ids_in_response
 
-    print("✅ Login multi-salão retorna lista de opções!")
+    logger.info("✅ Login multi-salão retorna lista de opções!")
 
 
 def test_professional_can_have_different_roles_in_different_salons(client, test_db):
@@ -310,7 +313,7 @@ def test_professional_can_have_different_roles_in_different_salons(client, test_
     assert "ADMIN" in roles
     assert "PROFESSIONAL" in roles
 
-    print("✅ Roles são independentes por salão!")
+    logger.info("✅ Roles são independentes por salão!")
 
 
 def test_professional_can_be_active_in_one_salon_and_inactive_in_another(client, test_db):
@@ -367,7 +370,7 @@ def test_professional_can_be_active_in_one_salon_and_inactive_in_another(client,
     assert prof_a.is_active is False  # ❌ Inativo no Salão A
     assert prof_b.is_active is True   # ✅ Ativo no Salão B
 
-    print("✅ Status is_active é independente por salão!")
+    logger.info("✅ Status is_active é independente por salão!")
 
 
 def test_list_professionals_shows_only_current_salon(client, test_db):
@@ -448,7 +451,7 @@ def test_list_professionals_shows_only_current_salon(client, test_db):
     assert "exclusivob@salaob.com" in emails_b  # Exclusivo B
     assert "exclusivoa@salaoa.com" not in emails_b  # ❌ NÃO deve aparecer
 
-    print("✅ Isolamento de listagem funcionando!")
+    logger.info("✅ Isolamento de listagem funcionando!")
 
 
 def test_professional_cannot_access_data_from_different_salon(client, test_db):
@@ -501,7 +504,7 @@ def test_professional_cannot_access_data_from_different_salon(client, test_db):
     )
 
     # 🔍 DEBUG
-    print(f"\n🔍 Profissionais do Salão A: {[p['email'] for p in professionals_a.json()]}")
+    logger.debug(f"\n🔍 Profissionais do Salão A: {[p['email'] for p in professionals_a.json()]}")
 
     # ============================================
     # ASSERT - Isolamento multi-tenant
@@ -526,7 +529,7 @@ def test_professional_cannot_access_data_from_different_salon(client, test_db):
         headers={"Authorization": f"Bearer {salon_b['token']}"}
     )
 
-    print(f"🔍 Profissionais do Salão B: {[p['email'] for p in professionals_b.json()]}")
+    logger.debug(f"🔍 Profissionais do Salão B: {[p['email'] for p in professionals_b.json()]}")
 
     assert professionals_b.status_code == status.HTTP_200_OK
 
@@ -541,7 +544,7 @@ def test_professional_cannot_access_data_from_different_salon(client, test_db):
     # NÃO deve ver: OWNER A
     assert "donoa@salaoa.com" not in emails_b
 
-    print("✅ Segurança multi-tenant funcionando!")
+    logger.info("✅ Segurança multi-tenant funcionando!")
 
 
 def test_professional_updates_are_salon_specific(client, test_db):
@@ -605,4 +608,4 @@ def test_professional_updates_are_salon_specific(client, test_db):
     # Mesmo email, nomes diferentes
     assert prof_a.email == prof_b.email
 
-    print("✅ Updates são específicos por vínculo!")
+    logger.info("✅ Updates são específicos por vínculo!")

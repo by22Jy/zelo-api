@@ -176,20 +176,8 @@ class AppointmentService:
                     service_duration_minutes=service.duration_minutes
                 )
 
-                # Validar se não está durante intervalo (break)
-                if work_schedule.break_start and work_schedule.break_end:
-                    end_time = add_minutes_to_time(
-                        data.appointment_time,
-                        service.duration_minutes
-                    )
-
-                    if time_range_overlaps(
-                        data.appointment_time, end_time,
-                        work_schedule.break_start, work_schedule.break_end
-                    ):
-                        raise InvalidOperationException(
-                            "Horário conflita com intervalo de descanso do profissional"
-                        )
+                # Nota: Validação de breaks customizados (ProfessionalBreak)
+                # é feita pelo AvailabilityService ao calcular slots disponíveis
 
             # ================================================
             # 2. BUSCAR OU CRIAR CLIENTE

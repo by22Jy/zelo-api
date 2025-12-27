@@ -333,60 +333,83 @@ def get_time_slots_between(
 def is_slot_available(
     slot_start: time,
     slot_end: time,
-    break_start: Optional[time],
-    break_end: Optional[time],
-    occupied_ranges: List[Tuple[time, time]]
+    occupied_ranges: Optional[List[Tuple[time, time]]] = None,
+    break_ranges: Optional[List[Tuple[time, time]]] = None
 ) -> bool:
     """
     Verifica se um slot está disponível considerando intervalos e ocupações.
-    
+
     Args:
         slot_start: Início do slot a verificar
         slot_end: Fim do slot a verificar
-        break_start: Início do intervalo de descanso (None se não houver)
-        break_end: Fim do intervalo de descanso (None se não houver)
         occupied_ranges: Lista de tuplas (início, fim) de horários ocupados
-        
+        break_ranges: Lista de tuplas (início, fim) de intervalos de descanso
+
     Returns:
         True se slot está disponível, False caso contrário
-        
+
     Examples:
-        >>> # Verificar slot 09:00-09:30
-        >>> # Break: 12:00-13:00
-        >>> # Ocupado: [(10:00, 10:30)]
+        >>> # Verificar slot 09:00-09:30 com break 12:00-13:00
         >>> is_slot_available(
         ...     time(9, 0), time(9, 30),
-        ...     time(12, 0), time(13, 0),
-        ...     [(time(10, 0), time(10, 30))]
+        ...     occupied_ranges=[(time(10, 0), time(10, 30))],
+        ...     break_ranges=[(time(12, 0), time(13, 0))]
         ... )
         True
-        
+
         >>> # Verificar slot 10:00-10:30 (conflita com ocupado)
         >>> is_slot_available(
         ...     time(10, 0), time(10, 30),
-        ...     time(12, 0), time(13, 0),
-        ...     [(time(10, 0), time(10, 30))]
+        ...     occupied_ranges=[(time(10, 0), time(10, 30))],
+        ...     break_ranges=[(time(12, 0), time(13, 0))]
         ... )
         False
-        
+
         >>> # Verificar slot 12:00-12:30 (conflita com break)
         >>> is_slot_available(
         ...     time(12, 0), time(12, 30),
-        ...     time(12, 0), time(13, 0),
-        ...     []
+        ...     occupied_ranges=[],
+        ...     break_ranges=[(time(12, 0), time(13, 0))]
+        ... )
+        False
+
+        >>> # Verificar slot com múltiplos breaks
+        >>> is_slot_available(
+        ...     time(9, 0), time(9, 30),
+        ...     break_ranges=[
+        ...         (time(10, 0), time(10, 30)),
+        ...         (time(15, 0), time(15, 30))
+        ...     ],
+        ...     occupied_ranges=[]
+        ... )
+        True
+
+        >>> # Conflito com segundo break
+        >>> is_slot_available(
+        ...     time(15, 15), time(15, 45),
+        ...     break_ranges=[
+        ...         (time(10, 0), time(10, 30)),
+        ...         (time(15, 0), time(15, 30))
+        ...     ],
+        ...     occupied_ranges=[]
         ... )
         False
     """
-    # Verificar conflito com break
-    if break_start and break_end:
-        if time_range_overlaps(slot_start, slot_end, break_start, break_end):
-            return False
-    
+    # Handle defaults
+    if occupied_ranges is None:
+        occupied_ranges = []
+
+    # Verificar conflito com todos os breaks
+    if break_ranges:
+        for brk_start, brk_end in break_ranges:
+            if time_range_overlaps(slot_start, slot_end, brk_start, brk_end):
+                return False
+
     # Verificar conflito com horários ocupados
     for occupied_start, occupied_end in occupied_ranges:
         if time_range_overlaps(slot_start, slot_end, occupied_start, occupied_end):
             return False
-    
+
     return True
 
 

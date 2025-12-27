@@ -51,7 +51,12 @@ class Settings(BaseSettings):
     # PERFORMANCE
     # ============================================
     SLOW_REQUEST_THRESHOLD: float = 1.0
-    
+
+    # ============================================
+    # FEATURE FLAGS
+    # ============================================
+    USE_CUSTOM_BREAKS: bool = True
+
     # ============================================
     # CONFIGURAÇÃO DO PYDANTIC
     # ============================================

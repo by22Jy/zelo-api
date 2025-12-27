@@ -3,6 +3,9 @@ Testes de integração para endpoints de Horários de Trabalho.
 
 Cenário 1.5: Definição de horários de trabalho (ROTEIRO_TESTES_V1.md)
 
+NOTA: Intervalos (breaks) agora são gerenciados via ProfessionalBreak.
+      Estes testes focam apenas em horários de expediente (start_time/end_time).
+
 Testa o fluxo completo:
 - Criar salão (via registro)
 - Login como OWNER
@@ -12,6 +15,7 @@ Testa o fluxo completo:
 
 from fastapi import status
 from datetime import time
+from app.models.salon import Salon
 
 
 # ============================================
@@ -65,28 +69,17 @@ def test_create_work_schedule(client, test_db):
         "day_of_week": 0,  # Segunda-feira
         "start_time": "08:00:00",
         "end_time": "18:00:00",
-        "break_start": "12:00:00",
-        "break_end": "13:00:00",
         "is_available": True
     }
 
     # ============================================
     # ACT - Fazer requisição
     # ============================================
-
-    # 🔍 DEBUG: Ver URL completa
-    print("\n🔍 Fazendo POST para: /api/v1/work-schedules")
-    print(f"🔍 Dados enviados: {schedule_data}")
-
     response = client.post(
         "/api/v1/work-schedules",
         json=schedule_data,
         headers=headers
     )
-
-    # 🔍 DEBUG: Ver resposta
-    print(f"🔍 Status Code: {response.status_code}")
-    print(f"🔍 Resposta: {response.json()}")
 
     # ============================================
     # ASSERT - Verificar resultados
@@ -102,8 +95,6 @@ def test_create_work_schedule(client, test_db):
     assert "day_of_week" in response_data
     assert "start_time" in response_data
     assert "end_time" in response_data
-    assert "break_start" in response_data
-    assert "break_end" in response_data
     assert "is_available" in response_data
     assert "created_at" in response_data
     assert "updated_at" in response_data
@@ -112,8 +103,6 @@ def test_create_work_schedule(client, test_db):
     assert response_data["day_of_week"] == schedule_data["day_of_week"]
     assert response_data["start_time"] == schedule_data["start_time"]
     assert response_data["end_time"] == schedule_data["end_time"]
-    assert response_data["break_start"] == schedule_data["break_start"]
-    assert response_data["break_end"] == schedule_data["break_end"]
     assert response_data["is_available"] == schedule_data["is_available"]
     assert response_data["professional_id"] == professional_id
 
@@ -136,141 +125,7 @@ def test_create_work_schedule(client, test_db):
     assert schedule.day_of_week == schedule_data["day_of_week"]
     assert schedule.start_time == time(8, 0, 0)
     assert schedule.end_time == time(18, 0, 0)
-    assert schedule.break_start == time(12, 0, 0)
-    assert schedule.break_end == time(13, 0, 0)
     assert schedule.is_available is True
-
-
-def test_create_work_schedule_with_break(client, test_db):
-    """
-    Testa criação de horário com intervalo/almoço.
-
-    Verifica que break_start e break_end são salvos corretamente.
-    """
-
-    # ============================================
-    # SETUP: Registrar e fazer login
-    # ============================================
-    register_data = {
-        "email": "dono@salaoteste.com",
-        "name": "João Silva",
-        "password": "senha12345678",
-        "salon_name": "Salão Teste",
-        "salon_address": "Rua Teste, 123",
-        "salon_phone": "(41) 99999-9999"
-    }
-
-    client.post("/api/v1/auth/register", json=register_data)
-
-    login_response = client.post("/api/v1/auth/login", json={
-        "email": "dono@salaoteste.com",
-        "password": "senha12345678"
-    })
-
-    token = login_response.json()["access_token"]
-    headers = {"Authorization": f"Bearer {token}"}
-
-    # ============================================
-    # ARRANGE - Horário com intervalo
-    # ============================================
-    schedule_data = {
-        "day_of_week": 1,  # Terça-feira
-        "start_time": "09:00:00",
-        "end_time": "19:00:00",
-        "break_start": "12:30:00",
-        "break_end": "14:00:00",
-        "is_available": True
-    }
-
-    # ============================================
-    # ACT - Criar horário
-    # ============================================
-    response = client.post("/api/v1/work-schedules", json=schedule_data, headers=headers)
-
-    # ============================================
-    # ASSERT - Verificar intervalo salvo
-    # ============================================
-    assert response.status_code == status.HTTP_201_CREATED
-
-    response_data = response.json()
-    assert response_data["break_start"] == "12:30:00"
-    assert response_data["break_end"] == "14:00:00"
-
-    # Verificar no banco
-    from app.models import WorkSchedule
-
-    schedule = test_db.query(WorkSchedule).filter(
-        WorkSchedule.id == response_data["id"]
-    ).first()
-
-    assert schedule.break_start == time(12, 30, 0)
-    assert schedule.break_end == time(14, 0, 0)
-
-
-def test_create_work_schedule_without_break(client, test_db):
-    """
-    Testa criação de horário SEM intervalo.
-
-    Verifica que break_start e break_end podem ser None.
-    """
-
-    # ============================================
-    # SETUP: Registrar e fazer login
-    # ============================================
-    register_data = {
-        "email": "dono@salaoteste.com",
-        "name": "João Silva",
-        "password": "senha12345678",
-        "salon_name": "Salão Teste",
-        "salon_address": "Rua Teste, 123",
-        "salon_phone": "(41) 99999-9999"
-    }
-
-    client.post("/api/v1/auth/register", json=register_data)
-
-    login_response = client.post("/api/v1/auth/login", json={
-        "email": "dono@salaoteste.com",
-        "password": "senha12345678"
-    })
-
-    token = login_response.json()["access_token"]
-    headers = {"Authorization": f"Bearer {token}"}
-
-    # ============================================
-    # ARRANGE - Horário SEM intervalo
-    # ============================================
-    schedule_data = {
-        "day_of_week": 2,  # Quarta-feira
-        "start_time": "08:00:00",
-        "end_time": "12:00:00",
-        "break_start": None,
-        "break_end": None,
-        "is_available": True
-    }
-
-    # ============================================
-    # ACT - Criar horário
-    # ============================================
-    response = client.post("/api/v1/work-schedules", json=schedule_data, headers=headers)
-
-    # ============================================
-    # ASSERT - Verificar que funciona sem intervalo
-    # ============================================
-    assert response.status_code == status.HTTP_201_CREATED
-
-    response_data = response.json()
-    assert response_data["break_start"] is None
-    assert response_data["break_end"] is None
-
-    # Verificar no banco
-    from app.models import WorkSchedule
-
-    schedule = test_db.query(WorkSchedule).filter(
-        WorkSchedule.id == response_data["id"]
-    ).first()
-
-    assert schedule.break_start is None
-    assert schedule.break_end is None
 
 
 def test_create_bulk_work_schedules(client, test_db):
@@ -316,40 +171,30 @@ def test_create_bulk_work_schedules(client, test_db):
                 "day_of_week": 0,  # Segunda
                 "start_time": "08:00:00",
                 "end_time": "18:00:00",
-                "break_start": "12:00:00",
-                "break_end": "13:00:00",
                 "is_available": True
             },
             {
                 "day_of_week": 1,  # Terça
                 "start_time": "08:00:00",
                 "end_time": "18:00:00",
-                "break_start": "12:00:00",
-                "break_end": "13:00:00",
                 "is_available": True
             },
             {
                 "day_of_week": 2,  # Quarta
                 "start_time": "08:00:00",
                 "end_time": "18:00:00",
-                "break_start": "12:00:00",
-                "break_end": "13:00:00",
                 "is_available": True
             },
             {
                 "day_of_week": 3,  # Quinta
                 "start_time": "08:00:00",
                 "end_time": "18:00:00",
-                "break_start": "12:00:00",
-                "break_end": "13:00:00",
                 "is_available": True
             },
             {
                 "day_of_week": 4,  # Sexta
                 "start_time": "08:00:00",
                 "end_time": "18:00:00",
-                "break_start": "12:00:00",
-                "break_end": "13:00:00",
                 "is_available": True
             }
         ]
@@ -358,16 +203,7 @@ def test_create_bulk_work_schedules(client, test_db):
     # ============================================
     # ACT - Criar múltiplos horários
     # ============================================
-
-    # 🔍 DEBUG
-    print("\n🔍 Fazendo POST para: /api/v1/work-schedules/bulk")
-    print(f"🔍 Criando {len(bulk_data['schedules'])} horários")
-
     response = client.post("/api/v1/work-schedules/bulk", json=bulk_data, headers=headers)
-
-    # 🔍 DEBUG: Ver resposta
-    print(f"🔍 Status Code: {response.status_code}")
-    print(f"🔍 Quantidade retornada: {len(response.json())}")
 
     # ============================================
     # ASSERT - Verificar que todos foram criados
@@ -453,172 +289,6 @@ def test_create_schedule_invalid_end_time(client, test_db):
     assert response2.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
 
 
-def test_create_schedule_invalid_break_times(client, test_db):
-    """
-    Testa validação de intervalo inválido (fim antes do início).
-
-    Deve retornar erro 422.
-    """
-
-    # ============================================
-    # SETUP: Registrar e fazer login
-    # ============================================
-    register_data = {
-        "email": "dono@salaoteste.com",
-        "name": "João Silva",
-        "password": "senha12345678",
-        "salon_name": "Salão Teste",
-        "salon_address": "Rua Teste, 123",
-        "salon_phone": "(41) 99999-9999"
-    }
-
-    client.post("/api/v1/auth/register", json=register_data)
-
-    login_response = client.post("/api/v1/auth/login", json={
-        "email": "dono@salaoteste.com",
-        "password": "senha12345678"
-    })
-
-    token = login_response.json()["access_token"]
-    headers = {"Authorization": f"Bearer {token}"}
-
-    # ============================================
-    # ACT & ASSERT: break_end <= break_start
-    # ============================================
-    schedule_data = {
-        "day_of_week": 0,
-        "start_time": "08:00:00",
-        "end_time": "18:00:00",
-        "break_start": "13:00:00",
-        "break_end": "12:00:00",  # ← ANTES do início do intervalo
-        "is_available": True
-    }
-
-    response = client.post("/api/v1/work-schedules", json=schedule_data, headers=headers)
-    assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
-
-
-def test_create_schedule_break_outside_work_hours(client, test_db):
-    """
-    Testa validação de intervalo fora do horário de trabalho.
-
-    Deve retornar erro 422.
-    """
-
-    # ============================================
-    # SETUP: Registrar e fazer login
-    # ============================================
-    register_data = {
-        "email": "dono@salaoteste.com",
-        "name": "João Silva",
-        "password": "senha12345678",
-        "salon_name": "Salão Teste",
-        "salon_address": "Rua Teste, 123",
-        "salon_phone": "(41) 99999-9999"
-    }
-
-    client.post("/api/v1/auth/register", json=register_data)
-
-    login_response = client.post("/api/v1/auth/login", json={
-        "email": "dono@salaoteste.com",
-        "password": "senha12345678"
-    })
-
-    token = login_response.json()["access_token"]
-    headers = {"Authorization": f"Bearer {token}"}
-
-    # ============================================
-    # ACT & ASSERT: Intervalo ANTES do expediente
-    # ============================================
-    schedule_data_before = {
-        "day_of_week": 0,
-        "start_time": "08:00:00",
-        "end_time": "18:00:00",
-        "break_start": "07:00:00",  # ← ANTES do início do expediente
-        "break_end": "07:30:00",
-        "is_available": True
-    }
-
-    response1 = client.post("/api/v1/work-schedules", json=schedule_data_before, headers=headers)
-    assert response1.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
-
-    # ============================================
-    # ACT & ASSERT: Intervalo DEPOIS do expediente
-    # ============================================
-    schedule_data_after = {
-        "day_of_week": 1,
-        "start_time": "08:00:00",
-        "end_time": "18:00:00",
-        "break_start": "19:00:00",  # ← DEPOIS do fim do expediente
-        "break_end": "20:00:00",
-        "is_available": True
-    }
-
-    response2 = client.post("/api/v1/work-schedules", json=schedule_data_after, headers=headers)
-    assert response2.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
-
-
-def test_create_schedule_incomplete_break(client, test_db):
-    """
-    Testa validação de intervalo incompleto.
-
-    Deve ter AMBOS break_start e break_end, ou NENHUM.
-    Deve retornar erro 422.
-    """
-
-    # ============================================
-    # SETUP: Registrar e fazer login
-    # ============================================
-    register_data = {
-        "email": "dono@salaoteste.com",
-        "name": "João Silva",
-        "password": "senha12345678",
-        "salon_name": "Salão Teste",
-        "salon_address": "Rua Teste, 123",
-        "salon_phone": "(41) 99999-9999"
-    }
-
-    client.post("/api/v1/auth/register", json=register_data)
-
-    login_response = client.post("/api/v1/auth/login", json={
-        "email": "dono@salaoteste.com",
-        "password": "senha12345678"
-    })
-
-    token = login_response.json()["access_token"]
-    headers = {"Authorization": f"Bearer {token}"}
-
-    # ============================================
-    # ACT & ASSERT: Apenas break_start (sem break_end)
-    # ============================================
-    schedule_data_only_start = {
-        "day_of_week": 0,
-        "start_time": "08:00:00",
-        "end_time": "18:00:00",
-        "break_start": "12:00:00",  # ← Tem início
-        "break_end": None,  # ← Mas não tem fim
-        "is_available": True
-    }
-
-    response1 = client.post("/api/v1/work-schedules", json=schedule_data_only_start, headers=headers)
-    assert response1.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
-
-    # ============================================
-    # ACT & ASSERT: Apenas break_end (sem break_start)
-    # ============================================
-    schedule_data_only_end = {
-        "day_of_week": 1,
-        "start_time": "08:00:00",
-        "end_time": "18:00:00",
-        "break_start": None,  # ← Não tem início
-        "break_end": "13:00:00",  # ← Mas tem fim
-        "is_available": True
-    }
-
-    response2 = client.post("/api/v1/work-schedules", json=schedule_data_only_end, headers=headers)
-    assert response2.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
-
-
 def test_create_duplicate_schedule_same_day(client, test_db):
     """
     Testa que não permite criar dois horários para o mesmo dia.
@@ -626,7 +296,7 @@ def test_create_duplicate_schedule_same_day(client, test_db):
     Fluxo:
     1. Criar horário para segunda-feira
     2. Tentar criar outro horário para segunda-feira
-    3. Deve retornar erro 400
+    3. Deve retornar erro 409
     """
 
     # ============================================
@@ -890,3 +560,261 @@ def test_professional_can_only_see_own_schedules(client, test_db):
     prof_ids = [s.professional_id for s in all_schedules]
     assert prof_a_id in prof_ids
     assert prof_b_id in prof_ids
+
+
+# ============================================
+# TESTES DE CACHE INVALIDATION (FASE 4)
+# ============================================
+
+def test_create_work_schedule_invalidates_cache(client, test_db):
+    """
+    Testa que criar schedule invalida cache de availability.
+
+    Fase 4 - CACHE.1: Correção crítica de cache invalidation.
+
+    Fluxo:
+    1. Registrar salão + professional
+    2. Criar schedule
+    3. Verificar que cache foi invalidado
+    """
+    from app.core.cache import cache
+    from app.models import Professional
+
+    # ============================================
+    # SETUP: Registrar e fazer login
+    # ============================================
+    register_data = {
+        "email": "cache@test.com",
+        "name": "Cache Test",
+        "password": "senha12345678",
+        "salon_name": "Cache Test Salon",
+        "salon_address": "Rua Cache, 123",
+        "salon_phone": "(41) 99999-9999"
+    }
+
+    register_response = client.post("/api/v1/auth/register", json=register_data)
+    assert register_response.status_code == status.HTTP_201_CREATED
+    professional_id = register_response.json()["professional_id"]
+
+    # Buscar salon_id do professional
+    professional = test_db.query(Professional).filter(
+        Professional.id == professional_id
+    ).first()
+    salon_id = professional.salon_id
+
+    login_data = {
+        "email": "cache@test.com",
+        "password": "senha12345678"
+    }
+
+    login_response = client.post("/api/v1/auth/login", json=login_data)
+    assert login_response.status_code == status.HTTP_200_OK
+    token = login_response.json()["access_token"]
+
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # ============================================
+    # SETUP: Simular cache populado
+    # ============================================
+    cache_key = f"availability:{salon_id}:test"
+    cache.set(cache_key, {"slots": ["10:00", "11:00"]}, ttl_seconds=300)
+
+    # Verificar que cache está populado
+    assert cache.get(cache_key) is not None
+
+    # ============================================
+    # AÇÃO: Criar work schedule
+    # ============================================
+    schedule_data = {
+        "day_of_week": 0,
+        "start_time": "08:00",
+        "end_time": "18:00",
+        "is_available": True
+    }
+
+    response = client.post("/api/v1/work-schedules/", json=schedule_data, headers=headers)
+    assert response.status_code == status.HTTP_201_CREATED
+
+    # ============================================
+    # VERIFICAÇÃO: Cache foi invalidado
+    # ============================================
+    # Cache com prefix availability:{salon_id} deve ter sido deletado
+    assert cache.get(cache_key) is None
+
+
+def test_update_work_schedule_invalidates_cache(client, test_db):
+    """
+    Testa que atualizar schedule invalida cache de availability.
+
+    Fase 4 - CACHE.1: Correção crítica de cache invalidation.
+
+    Fluxo:
+    1. Registrar salão + professional
+    2. Criar schedule
+    3. Atualizar schedule
+    4. Verificar que cache foi invalidado
+    """
+    from app.core.cache import cache
+    from app.models import Professional
+
+    # ============================================
+    # SETUP: Registrar e fazer login
+    # ============================================
+    register_data = {
+        "email": "cache2@test.com",
+        "name": "Cache Test 2",
+        "password": "senha12345678",
+        "salon_name": "Cache Test Salon 2",
+        "salon_address": "Rua Cache, 456",
+        "salon_phone": "(41) 99999-8888"
+    }
+
+    register_response = client.post("/api/v1/auth/register", json=register_data)
+    assert register_response.status_code == status.HTTP_201_CREATED
+    professional_id = register_response.json()["professional_id"]
+
+    # Buscar salon_id do professional
+    professional = test_db.query(Professional).filter(
+        Professional.id == professional_id
+    ).first()
+    salon_id = professional.salon_id
+
+    login_data = {
+        "email": "cache2@test.com",
+        "password": "senha12345678"
+    }
+
+    login_response = client.post("/api/v1/auth/login", json=login_data)
+    assert login_response.status_code == status.HTTP_200_OK
+    token = login_response.json()["access_token"]
+
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # ============================================
+    # SETUP: Criar schedule inicial
+    # ============================================
+    schedule_data = {
+        "day_of_week": 0,
+        "start_time": "08:00",
+        "end_time": "18:00",
+        "is_available": True
+    }
+
+    create_response = client.post("/api/v1/work-schedules/", json=schedule_data, headers=headers)
+    assert create_response.status_code == status.HTTP_201_CREATED
+    schedule_id = create_response.json()["id"]
+
+    # ============================================
+    # SETUP: Simular cache populado
+    # ============================================
+    cache_key = f"availability:{salon_id}:test"
+    cache.set(cache_key, {"slots": ["10:00", "11:00"]}, ttl_seconds=300)
+
+    # Verificar que cache está populado
+    assert cache.get(cache_key) is not None
+
+    # ============================================
+    # AÇÃO: Atualizar schedule
+    # ============================================
+    update_data = {
+        "start_time": "09:00",
+        "end_time": "17:00"
+    }
+
+    response = client.put(
+        f"/api/v1/work-schedules/{schedule_id}",
+        json=update_data,
+        headers=headers
+    )
+    assert response.status_code == status.HTTP_200_OK
+
+    # ============================================
+    # VERIFICAÇÃO: Cache foi invalidado
+    # ============================================
+    assert cache.get(cache_key) is None
+
+
+def test_delete_work_schedule_invalidates_cache(client, test_db):
+    """
+    Testa que deletar schedule invalida cache de availability.
+
+    Fase 4 - CACHE.1: Correção crítica de cache invalidation.
+
+    Fluxo:
+    1. Registrar salão + professional
+    2. Criar schedule
+    3. Deletar schedule
+    4. Verificar que cache foi invalidado
+    """
+    from app.core.cache import cache
+    from app.models import Professional
+
+    # ============================================
+    # SETUP: Registrar e fazer login
+    # ============================================
+    register_data = {
+        "email": "cache3@test.com",
+        "name": "Cache Test 3",
+        "password": "senha12345678",
+        "salon_name": "Cache Test Salon 3",
+        "salon_address": "Rua Cache, 789",
+        "salon_phone": "(41) 99999-7777"
+    }
+
+    register_response = client.post("/api/v1/auth/register", json=register_data)
+    assert register_response.status_code == status.HTTP_201_CREATED
+    professional_id = register_response.json()["professional_id"]
+
+    # Buscar salon_id do professional
+    professional = test_db.query(Professional).filter(
+        Professional.id == professional_id
+    ).first()
+    salon_id = professional.salon_id
+
+    login_data = {
+        "email": "cache3@test.com",
+        "password": "senha12345678"
+    }
+
+    login_response = client.post("/api/v1/auth/login", json=login_data)
+    assert login_response.status_code == status.HTTP_200_OK
+    token = login_response.json()["access_token"]
+
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # ============================================
+    # SETUP: Criar schedule inicial
+    # ============================================
+    schedule_data = {
+        "day_of_week": 0,
+        "start_time": "08:00",
+        "end_time": "18:00",
+        "is_available": True
+    }
+
+    create_response = client.post("/api/v1/work-schedules/", json=schedule_data, headers=headers)
+    assert create_response.status_code == status.HTTP_201_CREATED
+    schedule_id = create_response.json()["id"]
+
+    # ============================================
+    # SETUP: Simular cache populado
+    # ============================================
+    cache_key = f"availability:{salon_id}:test"
+    cache.set(cache_key, {"slots": ["10:00", "11:00"]}, ttl_seconds=300)
+
+    # Verificar que cache está populado
+    assert cache.get(cache_key) is not None
+
+    # ============================================
+    # AÇÃO: Deletar schedule
+    # ============================================
+    response = client.delete(
+        f"/api/v1/work-schedules/{schedule_id}",
+        headers=headers
+    )
+    assert response.status_code == status.HTTP_204_NO_CONTENT
+
+    # ============================================
+    # VERIFICAÇÃO: Cache foi invalidado
+    # ============================================
+    assert cache.get(cache_key) is None

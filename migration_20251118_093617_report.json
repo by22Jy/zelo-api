@@ -1,0 +1,26 @@
+{
+  "migration_id": "migration_20251118_093617",
+  "executed_at": "2025-11-18T09:36:17.517298",
+  "mode": "dry_run",
+  "duration_seconds": 0.05,
+  "pre_migration": {
+    "work_schedules_total": 0,
+    "work_schedules_with_break": 0,
+    "professional_breaks_total": 0
+  },
+  "migration_stats": {
+    "processed": 0,
+    "migrated": 0,
+    "skipped": 0,
+    "errors": 0
+  },
+  "post_migration": {
+    "professional_breaks_total": 0,
+    "validation_passed": false,
+    "duplicates_found": 0,
+    "integrity_ok": false
+  },
+  "details": [],
+  "warnings": [],
+  "errors": []
+}

@@ -134,7 +134,7 @@ class NoActiveLinksException(SalonAPIException):
 class InsufficientPermissionsException(SalonAPIException):
     """
     Profissional não tem permissão (role) para executar a ação.
-    
+
     Usado em: Rotas que requerem OWNER, ADMIN, etc.
     Status: 403 FORBIDDEN
     """
@@ -143,10 +143,24 @@ class InsufficientPermissionsException(SalonAPIException):
             detail = f"Acesso negado. Apenas {required_role} pode acessar este recurso"
         else:
             detail = "Você não tem permissão para acessar este recurso"
-        
+
         super().__init__(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=detail
+        )
+
+
+class PermissionDeniedException(SalonAPIException):
+    """
+    Permissão negada para executar a operação.
+
+    Usado em: Validações de permissão em services (ex: intervalos customizados)
+    Status: 403 FORBIDDEN
+    """
+    def __init__(self, message: str = "Você não tem permissão para executar esta operação"):
+        super().__init__(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=message
         )
 
 
@@ -234,7 +248,7 @@ class EmailAlreadyExistsException(SalonAPIException):
 class DuplicateLinkException(SalonAPIException):
     """
     Profissional já possui vínculo com este salão.
-    
+
     Usado em: Tentativa de criar vínculo duplicado
     Status: 409 CONFLICT
     """
@@ -242,6 +256,20 @@ class DuplicateLinkException(SalonAPIException):
         super().__init__(
             status_code=status.HTTP_409_CONFLICT,
             detail="Você já possui um vínculo com este salão"
+        )
+
+
+class ConflictException(SalonAPIException):
+    """
+    Conflito de dados detectado (sobreposição, duplicação, etc).
+
+    Usado em: Validações de sobreposição de intervalos, conflitos com agendamentos
+    Status: 409 CONFLICT
+    """
+    def __init__(self, message: str = "Conflito de dados detectado"):
+        super().__init__(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=message
         )
 
 

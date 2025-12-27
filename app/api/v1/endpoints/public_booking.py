@@ -278,9 +278,8 @@ def calculate_availability(
         return result
         
     except Exception as e:
-        # Log do erro (futuro: logging estruturado)
-        print(f"Erro ao calcular disponibilidade: {e}")
-        
+        logger.error(f"Erro ao calcular disponibilidade: {e}", exc_info=True)
+
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(e)
@@ -476,9 +475,8 @@ def create_public_appointment(
             return appointment
             
         except Exception as e:
-            # Log do erro
-            print(f"Erro ao criar agendamento: {e}")
-            
+            logger.error(f"Erro ao criar agendamento: {e}", exc_info=True)
+
             # Determinar código de status apropriado
             if "não encontrado" in str(e).lower():
                 status_code = status.HTTP_404_NOT_FOUND

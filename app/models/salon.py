@@ -71,6 +71,13 @@ class Salon(Base):
         nullable=False,
         comment="Máximo de dias no futuro para agendar"
     )
+    allow_custom_breaks: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        nullable=False,
+        comment="Se profissionais podem criar intervalos customizados. "
+                "Se FALSE, apenas admin/owner pode gerenciar via WorkSchedule."
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
     )

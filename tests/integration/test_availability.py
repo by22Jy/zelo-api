@@ -18,6 +18,9 @@ from fastapi import status
 from datetime import date, time, datetime, timedelta, timezone
 import re
 import uuid
+from app.core.logging_config import get_logger
+
+logger = get_logger(__name__)
 
 
 # ============================================
@@ -28,9 +31,6 @@ def create_availability_setup(
     client,
     test_db,
     target_day_of_week=0,
-    with_break=False,
-    break_start="12:00:00",
-    break_end="13:00:00",
     start_time="08:00:00",
     end_time="18:00:00",
     service_duration=30
@@ -39,22 +39,21 @@ def create_availability_setup(
     Helper para criar estrutura completa para testes de disponibilidade.
 
     Cria:
-    - Salão com slug
+    - Salão com slug (allow_custom_breaks=True)
     - Profissional OWNER
     - Serviço (duração configurável)
-    - WorkSchedule (horários configuráveis com ou sem break)
+    - WorkSchedule (horários configuráveis)
+
+    Note: Para adicionar breaks, use ProfessionalBreak após chamar este helper.
 
     Args:
         target_day_of_week: Dia da semana (0=segunda, 6=domingo)
-        with_break: Se deve incluir intervalo de descanso
-        break_start: Horário de início do break
-        break_end: Horário de fim do break
         start_time: Horário de início do expediente
         end_time: Horário de fim do expediente
         service_duration: Duração do serviço em minutos
 
     Returns:
-        dict com salon_id, salon_slug, service_id, professional_id, token, target_date
+        dict com salon_id, salon_slug, service_id, professional_id, token, headers, target_date
     """
     # ============================================
     # 1. Registrar salão (com email único)
@@ -90,11 +89,17 @@ def create_availability_setup(
     headers = {"Authorization": f"Bearer {token}"}
 
     # ============================================
-    # 3. Buscar slug do salão
+    # 3. Buscar slug do salão e habilitar custom breaks
     # ============================================
     salon_response = client.get("/api/v1/salons/my-salon", headers=headers)
     assert salon_response.status_code == status.HTTP_200_OK
     salon_slug = salon_response.json()["slug"]
+
+    # Habilitar custom breaks para permitir ProfessionalBreak
+    from app.models import Salon
+    salon = test_db.query(Salon).filter(Salon.id == salon_id).first()
+    salon.allow_custom_breaks = True
+    test_db.commit()
 
     # ============================================
     # 4. Criar serviço
@@ -139,10 +144,6 @@ def create_availability_setup(
         "is_available": True
     }
 
-    if with_break:
-        schedule_data["break_start"] = break_start
-        schedule_data["break_end"] = break_end
-
     schedule_response = client.post("/api/v1/work-schedules", json=schedule_data, headers=headers)
     assert schedule_response.status_code == status.HTTP_201_CREATED
 
@@ -152,6 +153,7 @@ def create_availability_setup(
         "service_id": service_id,
         "professional_id": professional_id,
         "token": token,
+        "headers": headers,
         "target_date": target_date
     }
 
@@ -176,9 +178,9 @@ def test_get_availability_without_specific_professional(client, test_db):
     # ============================================
     setup = create_availability_setup(client, test_db)
 
-    print(f"\n🔍 DEBUG: Salão criado com slug: {setup['salon_slug']}")
-    print(f"🔍 DEBUG: Serviço ID: {setup['service_id']}")
-    print(f"🔍 DEBUG: Data alvo: {setup['target_date']}")
+    logger.debug(f"\n🔍 DEBUG: Salão criado com slug: {setup['salon_slug']}")
+    logger.debug(f"🔍 DEBUG: Serviço ID: {setup['service_id']}")
+    logger.debug(f"🔍 DEBUG: Data alvo: {setup['target_date']}")
 
     # ============================================
     # ACT: Buscar disponibilidade
@@ -194,8 +196,8 @@ def test_get_availability_without_specific_professional(client, test_db):
         json=availability_data
     )
 
-    print(f"🔍 DEBUG: Status Code: {response.status_code}")
-    print(f"🔍 DEBUG: Resposta: {response.json()}")
+    logger.debug(f"🔍 DEBUG: Status Code: {response.status_code}")
+    logger.debug(f"🔍 DEBUG: Resposta: {response.json()}")
 
     # ============================================
     # ASSERT: Verificar resposta
@@ -217,7 +219,7 @@ def test_get_availability_without_specific_professional(client, test_db):
     assert isinstance(slots, list)
     assert len(slots) > 0
 
-    print(f"✅ Total de slots disponíveis: {len(slots)}")
+    logger.info(f"✅ Total de slots disponíveis: {len(slots)}")
 
 
 def test_get_availability_with_specific_professional(client, test_db):
@@ -245,8 +247,8 @@ def test_get_availability_with_specific_professional(client, test_db):
         json=availability_data
     )
 
-    print(f"🔍 DEBUG: Status Code: {response.status_code}")
-    print(f"🔍 DEBUG: Resposta: {response.json()}")
+    logger.debug(f"🔍 DEBUG: Status Code: {response.status_code}")
+    logger.debug(f"🔍 DEBUG: Resposta: {response.json()}")
 
     # ============================================
     # ASSERT: Verificar resposta
@@ -259,7 +261,7 @@ def test_get_availability_with_specific_professional(client, test_db):
     slots = response_data["available_slots"]
     assert len(slots) > 0
 
-    print(f"✅ Total de slots para profissional {setup['professional_id']}: {len(slots)}")
+    logger.info(f"✅ Total de slots para profissional {setup['professional_id']}: {len(slots)}")
 
 
 def test_availability_slots_format_and_ordering(client, test_db):
@@ -312,38 +314,45 @@ def test_availability_slots_format_and_ordering(client, test_db):
         end_time_obj = datetime.strptime(slot["end_time"], "%H:%M").time()
         assert end_time_obj > time_obj
 
-        print(f"✅ Slot válido: {slot['time']} - {slot['end_time']}")
+        logger.info(f"✅ Slot válido: {slot['time']} - {slot['end_time']}")
 
     # Verificar ordenação crescente
     times = [slot["time"] for slot in slots]
     assert times == sorted(times), "Slots não estão ordenados"
 
-    print(f"✅ Todos os {len(slots)} slots estão corretamente formatados e ordenados")
+    logger.info(f"✅ Todos os {len(slots)} slots estão corretamente formatados e ordenados")
 
 
 # ============================================
 # GRUPO 2: INTERVALO DE DESCANSO
 # ============================================
 
-def test_availability_excludes_break_time(client, test_db):
+def test_availability_excludes_break_time(client, test_db, create_recurring_break):
     """
     Testa que slots durante o horário de break NÃO aparecem.
 
-    Profissional tem break 12:00-13:00, então nenhum slot deve
+    Profissional tem break recorrente 12:00-13:00, então nenhum slot deve
     começar neste intervalo.
     """
     # ============================================
-    # SETUP: Criar estrutura com break
+    # SETUP: Criar estrutura básica
     # ============================================
-    setup = create_availability_setup(
-        client,
-        test_db,
-        with_break=True,
-        break_start="12:00:00",
-        break_end="13:00:00"
+    setup = create_availability_setup(client, test_db)
+
+    # ============================================
+    # ARRANGE: Criar break recorrente 12:00-13:00
+    # ============================================
+    target_day_of_week = setup["target_date"].weekday()
+
+    professional_break = create_recurring_break(
+        professional=setup["professional_id"],
+        day_of_week=target_day_of_week,
+        start_time=time(12, 0),
+        end_time=time(13, 0),
+        reason="Almoço"
     )
 
-    print(f"\n🔍 DEBUG: Work schedule com break 12:00-13:00")
+    logger.debug(f"\n🔍 DEBUG: ProfessionalBreak recorrente criado 12:00-13:00 no dia {target_day_of_week}")
 
     # ============================================
     # ACT: Buscar disponibilidade
@@ -376,12 +385,12 @@ def test_availability_excludes_break_time(client, test_db):
         assert not (break_start <= slot_time < break_end), \
             f"Slot {slot['time']} está dentro do horário de break!"
 
-        print(f"✅ Slot {slot['time']} está fora do break")
+        logger.info(f"✅ Slot {slot['time']} está fora do break")
 
-    print(f"✅ Nenhum dos {len(slots)} slots conflita com o break 12:00-13:00")
+    logger.info(f"✅ Nenhum dos {len(slots)} slots conflita com o break 12:00-13:00")
 
 
-def test_availability_professional_without_break_has_more_slots(client, test_db):
+def test_availability_professional_without_break_has_more_slots(client, test_db, create_recurring_break):
     """
     Testa que profissional SEM break tem mais slots disponíveis.
 
@@ -392,12 +401,17 @@ def test_availability_professional_without_break_has_more_slots(client, test_db)
     # ============================================
     # SETUP 1: Criar setup COM break
     # ============================================
-    setup_with_break = create_availability_setup(
-        client,
-        test_db,
-        with_break=True,
-        break_start="12:00:00",
-        break_end="13:00:00"
+    setup_with_break = create_availability_setup(client, test_db)
+
+    # Criar break recorrente 12:00-13:00
+    target_day_of_week = setup_with_break["target_date"].weekday()
+
+    create_recurring_break(
+        professional=setup_with_break["professional_id"],
+        day_of_week=target_day_of_week,
+        start_time=time(12, 0),
+        end_time=time(13, 0),
+        reason="Almoço"
     )
 
     # Buscar disponibilidade COM break
@@ -414,18 +428,14 @@ def test_availability_professional_without_break_has_more_slots(client, test_db)
     slots_with_break = response_with_break.json()["available_slots"]
     count_with_break = len(slots_with_break)
 
-    print(f"🔍 DEBUG: Slots COM break: {count_with_break}")
+    logger.debug(f"🔍 DEBUG: Slots COM break: {count_with_break}")
 
     # ============================================
     # SETUP 2: Criar setup SEM break (novo salão)
     # ============================================
-    setup_without_break = create_availability_setup(
-        client,
-        test_db,
-        with_break=False
-    )
+    setup_without_break = create_availability_setup(client, test_db)
 
-    # Buscar disponibilidade SEM break
+    # Buscar disponibilidade SEM break (não criar ProfessionalBreak)
     availability_data = {
         "service_id": setup_without_break["service_id"],
         "appointment_date": str(setup_without_break["target_date"])
@@ -439,7 +449,7 @@ def test_availability_professional_without_break_has_more_slots(client, test_db)
     slots_without_break = response_without_break.json()["available_slots"]
     count_without_break = len(slots_without_break)
 
-    print(f"🔍 DEBUG: Slots SEM break: {count_without_break}")
+    logger.debug(f"🔍 DEBUG: Slots SEM break: {count_without_break}")
 
     # ============================================
     # ASSERT: Verificar que SEM break tem mais slots
@@ -447,10 +457,10 @@ def test_availability_professional_without_break_has_more_slots(client, test_db)
     assert count_without_break > count_with_break, \
         f"Profissional sem break deveria ter mais slots! Com break: {count_with_break}, Sem break: {count_without_break}"
 
-    print(f"✅ Profissional SEM break tem {count_without_break - count_with_break} slots a mais")
+    logger.info(f"✅ Profissional SEM break tem {count_without_break - count_with_break} slots a mais")
 
 
-def test_availability_break_divides_workday_correctly(client, test_db):
+def test_availability_break_divides_workday_correctly(client, test_db, create_recurring_break):
     """
     Testa que o break divide o expediente corretamente.
 
@@ -460,16 +470,26 @@ def test_availability_break_divides_workday_correctly(client, test_db):
     - NÃO há slots DURANTE o break
     """
     # ============================================
-    # SETUP: Criar estrutura com break no meio do dia
+    # SETUP: Criar estrutura básica
     # ============================================
     setup = create_availability_setup(
         client,
         test_db,
-        with_break=True,
-        break_start="12:00:00",
-        break_end="13:00:00",
         start_time="09:00:00",
         end_time="17:00:00"
+    )
+
+    # ============================================
+    # ARRANGE: Criar break recorrente no meio do dia
+    # ============================================
+    target_day_of_week = setup["target_date"].weekday()
+
+    create_recurring_break(
+        professional=setup["professional_id"],
+        day_of_week=target_day_of_week,
+        start_time=time(12, 0),
+        end_time=time(13, 0),
+        reason="Almoço"
     )
 
     # ============================================
@@ -508,9 +528,9 @@ def test_availability_break_divides_workday_correctly(client, test_db):
         else:
             slots_after_break.append(slot)
 
-    print(f"🔍 DEBUG: Slots antes do break: {len(slots_before_break)}")
-    print(f"🔍 DEBUG: Slots durante o break: {len(slots_during_break)}")
-    print(f"🔍 DEBUG: Slots depois do break: {len(slots_after_break)}")
+    logger.debug(f"🔍 DEBUG: Slots antes do break: {len(slots_before_break)}")
+    logger.debug(f"🔍 DEBUG: Slots durante o break: {len(slots_during_break)}")
+    logger.debug(f"🔍 DEBUG: Slots depois do break: {len(slots_after_break)}")
 
     # Verificar que há slots antes e depois
     assert len(slots_before_break) > 0, "Deveria haver slots antes do break"
@@ -519,7 +539,7 @@ def test_availability_break_divides_workday_correctly(client, test_db):
     # Verificar que NÃO há slots durante
     assert len(slots_during_break) == 0, "NÃO deveria haver slots durante o break"
 
-    print(f"✅ Break divide corretamente o expediente: {len(slots_before_break)} antes + {len(slots_after_break)} depois")
+    logger.info(f"✅ Break divide corretamente o expediente: {len(slots_before_break)} antes + {len(slots_after_break)} depois")
 
 
 # ============================================
@@ -568,7 +588,7 @@ def test_availability_excludes_confirmed_appointment_slot(client, test_db):
     test_db.add(appointment)
     test_db.commit()
 
-    print(f"🔍 DEBUG: Agendamento CONFIRMED criado às 10:00")
+    logger.debug(f"🔍 DEBUG: Agendamento CONFIRMED criado às 10:00")
 
     # ============================================
     # ACT: Buscar disponibilidade
@@ -592,7 +612,7 @@ def test_availability_excludes_confirmed_appointment_slot(client, test_db):
     slot_times = [slot["time"] for slot in slots]
     assert "10:00" not in slot_times, "Slot 10:00 deveria estar ocupado!"
 
-    print(f"✅ Slot 10:00 corretamente excluído (agendamento CONFIRMED)")
+    logger.info(f"✅ Slot 10:00 corretamente excluído (agendamento CONFIRMED)")
 
 
 def test_availability_excludes_completed_appointment_slot(client, test_db):
@@ -634,7 +654,7 @@ def test_availability_excludes_completed_appointment_slot(client, test_db):
     test_db.add(appointment)
     test_db.commit()
 
-    print(f"🔍 DEBUG: Agendamento COMPLETED criado às 11:00")
+    logger.debug(f"🔍 DEBUG: Agendamento COMPLETED criado às 11:00")
 
     # ============================================
     # ACT: Buscar disponibilidade
@@ -657,7 +677,7 @@ def test_availability_excludes_completed_appointment_slot(client, test_db):
     slot_times = [slot["time"] for slot in slots]
     assert "11:00" not in slot_times, "Slot 11:00 deveria estar ocupado!"
 
-    print(f"✅ Slot 11:00 corretamente excluído (agendamento COMPLETED)")
+    logger.info(f"✅ Slot 11:00 corretamente excluído (agendamento COMPLETED)")
 
 
 def test_availability_includes_cancelled_appointment_slot(client, test_db):
@@ -701,7 +721,7 @@ def test_availability_includes_cancelled_appointment_slot(client, test_db):
     test_db.add(appointment)
     test_db.commit()
 
-    print(f"🔍 DEBUG: Agendamento CANCELLED criado às 14:00")
+    logger.debug(f"🔍 DEBUG: Agendamento CANCELLED criado às 14:00")
 
     # ============================================
     # ACT: Buscar disponibilidade
@@ -724,7 +744,7 @@ def test_availability_includes_cancelled_appointment_slot(client, test_db):
     slot_times = [slot["time"] for slot in slots]
     assert "14:00" in slot_times, "Slot 14:00 deveria estar disponível (agendamento cancelado)!"
 
-    print(f"✅ Slot 14:00 corretamente disponível (agendamento CANCELLED)")
+    logger.info(f"✅ Slot 14:00 corretamente disponível (agendamento CANCELLED)")
 
 
 def test_availability_multiple_appointments_block_multiple_slots(client, test_db):
@@ -772,7 +792,7 @@ def test_availability_multiple_appointments_block_multiple_slots(client, test_db
 
     test_db.commit()
 
-    print(f"🔍 DEBUG: Criados agendamentos em: {blocked_times}")
+    logger.debug(f"🔍 DEBUG: Criados agendamentos em: {blocked_times}")
 
     # ============================================
     # ACT: Buscar disponibilidade
@@ -796,7 +816,7 @@ def test_availability_multiple_appointments_block_multiple_slots(client, test_db
     for blocked_time in blocked_times:
         assert blocked_time not in slot_times, f"Slot {blocked_time} deveria estar bloqueado!"
 
-    print(f"✅ Todos os {len(blocked_times)} horários estão corretamente bloqueados")
+    logger.info(f"✅ Todos os {len(blocked_times)} horários estão corretamente bloqueados")
 
 
 # ============================================
@@ -857,8 +877,8 @@ def test_availability_deduplicates_slots_with_multiple_professionals(client, tes
     test_db.add(work_schedule)
     test_db.commit()
 
-    print(f"🔍 DEBUG: Criado 2º profissional ID={second_professional_id}")
-    print(f"🔍 DEBUG: Ambos profissionais prestam o serviço {setup['service_id']}")
+    logger.debug(f"🔍 DEBUG: Criado 2º profissional ID={second_professional_id}")
+    logger.debug(f"🔍 DEBUG: Ambos profissionais prestam o serviço {setup['service_id']}")
 
     # ============================================
     # ACT: Buscar disponibilidade SEM especificar profissional
@@ -886,7 +906,7 @@ def test_availability_deduplicates_slots_with_multiple_professionals(client, tes
     assert len(slot_times) == len(unique_slot_times), \
         f"Há slots duplicados! Total: {len(slot_times)}, Únicos: {len(unique_slot_times)}"
 
-    print(f"✅ Slots deduplicados corretamente: {len(slots)} slots únicos")
+    logger.info(f"✅ Slots deduplicados corretamente: {len(slots)} slots únicos")
 
 
 def test_availability_shows_slot_when_one_professional_available(client, test_db):
@@ -965,8 +985,8 @@ def test_availability_shows_slot_when_one_professional_available(client, test_db
     test_db.add(appointment)
     test_db.commit()
 
-    print(f"🔍 DEBUG: 1º profissional bloqueado às 10:00")
-    print(f"🔍 DEBUG: 2º profissional livre às 10:00")
+    logger.debug(f"🔍 DEBUG: 1º profissional bloqueado às 10:00")
+    logger.debug(f"🔍 DEBUG: 2º profissional livre às 10:00")
 
     # ============================================
     # ACT: Buscar disponibilidade
@@ -990,7 +1010,7 @@ def test_availability_shows_slot_when_one_professional_available(client, test_db
     assert "10:00" in slot_times, \
         "Slot 10:00 deveria aparecer (2º profissional disponível)!"
 
-    print(f"✅ Slot 10:00 disponível (1 de 2 profissionais livre)")
+    logger.info(f"✅ Slot 10:00 disponível (1 de 2 profissionais livre)")
 
 
 def test_availability_hides_slot_when_no_professional_available(client, test_db):
@@ -1085,7 +1105,7 @@ def test_availability_hides_slot_when_no_professional_available(client, test_db)
     test_db.add(appointment2)
     test_db.commit()
 
-    print(f"🔍 DEBUG: Ambos profissionais bloqueados às 11:00")
+    logger.debug(f"🔍 DEBUG: Ambos profissionais bloqueados às 11:00")
 
     # ============================================
     # ACT: Buscar disponibilidade
@@ -1109,7 +1129,7 @@ def test_availability_hides_slot_when_no_professional_available(client, test_db)
     assert "11:00" not in slot_times, \
         "Slot 11:00 NÃO deveria aparecer (todos profissionais ocupados)!"
 
-    print(f"✅ Slot 11:00 corretamente oculto (nenhum profissional disponível)")
+    logger.info(f"✅ Slot 11:00 corretamente oculto (nenhum profissional disponível)")
 
 
 # ============================================
@@ -1140,8 +1160,8 @@ def test_availability_rejects_past_date(client, test_db):
         json=availability_data
     )
 
-    print(f"🔍 DEBUG: Status Code: {response.status_code}")
-    print(f"🔍 DEBUG: Resposta: {response.json()}")
+    logger.debug(f"🔍 DEBUG: Status Code: {response.status_code}")
+    logger.debug(f"🔍 DEBUG: Resposta: {response.json()}")
 
     # ============================================
     # ASSERT: Verificar erro 422 (validação de data)
@@ -1153,7 +1173,7 @@ def test_availability_rejects_past_date(client, test_db):
     error_str = str(error_detail).lower()
     assert "passado" in error_str or "past" in error_str or "date" in error_str
 
-    print(f"✅ Data passada rejeitada corretamente")
+    logger.info(f"✅ Data passada rejeitada corretamente")
 
 
 def test_availability_rejects_nonexistent_service(client, test_db):
@@ -1178,8 +1198,8 @@ def test_availability_rejects_nonexistent_service(client, test_db):
         json=availability_data
     )
 
-    print(f"🔍 DEBUG: Status Code: {response.status_code}")
-    print(f"🔍 DEBUG: Resposta: {response.json()}")
+    logger.debug(f"🔍 DEBUG: Status Code: {response.status_code}")
+    logger.debug(f"🔍 DEBUG: Resposta: {response.json()}")
 
     # ============================================
     # ASSERT: Verificar erro 400 (service not found é convertido em 400)
@@ -1190,7 +1210,7 @@ def test_availability_rejects_nonexistent_service(client, test_db):
     error_detail = response.json()["detail"]
     assert "não encontrado" in error_detail.lower() or "not found" in error_detail.lower()
 
-    print(f"✅ Serviço inexistente rejeitado corretamente")
+    logger.info(f"✅ Serviço inexistente rejeitado corretamente")
 
 
 def test_availability_rejects_professional_not_providing_service(client, test_db):
@@ -1231,7 +1251,7 @@ def test_availability_rejects_professional_not_providing_service(client, test_db
     test_db.add(work_schedule)
     test_db.commit()
 
-    print(f"🔍 DEBUG: Profissional {other_professional_id} NÃO presta o serviço {setup['service_id']}")
+    logger.debug(f"🔍 DEBUG: Profissional {other_professional_id} NÃO presta o serviço {setup['service_id']}")
 
     # ============================================
     # ACT: Tentar buscar disponibilidade para esse profissional
@@ -1247,15 +1267,15 @@ def test_availability_rejects_professional_not_providing_service(client, test_db
         json=availability_data
     )
 
-    print(f"🔍 DEBUG: Status Code: {response.status_code}")
-    print(f"🔍 DEBUG: Resposta: {response.json()}")
+    logger.debug(f"🔍 DEBUG: Status Code: {response.status_code}")
+    logger.debug(f"🔍 DEBUG: Resposta: {response.json()}")
 
     # ============================================
     # ASSERT: Verificar erro 400
     # ============================================
     assert response.status_code == status.HTTP_400_BAD_REQUEST
 
-    print(f"✅ Profissional que não presta o serviço rejeitado corretamente")
+    logger.info(f"✅ Profissional que não presta o serviço rejeitado corretamente")
 
 
 def test_availability_returns_empty_when_no_work_schedule(client, test_db):
@@ -1286,8 +1306,8 @@ def test_availability_returns_empty_when_no_work_schedule(client, test_db):
         "appointment_date": str(next_tuesday)
     }
 
-    print(f"🔍 DEBUG: Buscando disponibilidade para terça-feira {next_tuesday}")
-    print(f"🔍 DEBUG: Work schedule existe apenas para segunda-feira")
+    logger.debug(f"🔍 DEBUG: Buscando disponibilidade para terça-feira {next_tuesday}")
+    logger.debug(f"🔍 DEBUG: Work schedule existe apenas para segunda-feira")
 
     response = client.post(
         f"/api/v1/public/salon/{setup['salon_slug']}/availability",
@@ -1302,7 +1322,7 @@ def test_availability_returns_empty_when_no_work_schedule(client, test_db):
     slots = response.json()["available_slots"]
     assert len(slots) == 0, "Deveria retornar lista vazia (sem work schedule)"
 
-    print(f"✅ Lista vazia retornada corretamente (dia sem work schedule)")
+    logger.info(f"✅ Lista vazia retornada corretamente (dia sem work schedule)")
 
 
 # ============================================
@@ -1365,9 +1385,9 @@ def test_availability_respects_minimum_booking_time_for_today(client, test_db):
     salon.min_booking_minutes = 60  # 60 minutos de antecedência
     test_db.commit()
 
-    print(f"🔍 DEBUG: Hoje é {today}")
-    print(f"🔍 DEBUG: Antecedência mínima: 60 minutos")
-    print(f"🔍 DEBUG: Hora atual: {datetime.now(timezone.utc)}")
+    logger.debug(f"🔍 DEBUG: Hoje é {today}")
+    logger.debug(f"🔍 DEBUG: Antecedência mínima: 60 minutos")
+    logger.debug(f"🔍 DEBUG: Hora atual: {datetime.now(timezone.utc)}")
 
     # ============================================
     # ACT: Buscar disponibilidade para HOJE
@@ -1393,8 +1413,8 @@ def test_availability_respects_minimum_booking_time_for_today(client, test_db):
     now = datetime.now(timezone.utc)
     min_time = now + timedelta(minutes=60)
 
-    print(f"🔍 DEBUG: Horário mínimo para agendamento: {min_time.time()}")
-    print(f"🔍 DEBUG: Slots retornados: {len(slots)}")
+    logger.debug(f"🔍 DEBUG: Horário mínimo para agendamento: {min_time.time()}")
+    logger.debug(f"🔍 DEBUG: Slots retornados: {len(slots)}")
 
     # Verificar que todos os slots estão após o horário mínimo
     for slot in slots:
@@ -1405,9 +1425,9 @@ def test_availability_respects_minimum_booking_time_for_today(client, test_db):
         assert slot_datetime >= min_time, \
             f"Slot {slot['time']} está muito próximo (< 60 minutos)!"
 
-        print(f"✅ Slot {slot['time']} respeita antecedência mínima")
+        logger.info(f"✅ Slot {slot['time']} respeita antecedência mínima")
 
-    print(f"✅ Antecedência mínima de 60 minutos respeitada para todos os slots")
+    logger.info(f"✅ Antecedência mínima de 60 minutos respeitada para todos os slots")
 
 
 def test_availability_shows_all_slots_for_future_dates(client, test_db):
@@ -1437,8 +1457,8 @@ def test_availability_shows_all_slots_for_future_dates(client, test_db):
     salon.min_booking_minutes = 60
     test_db.commit()
 
-    print(f"🔍 DEBUG: Data futura: {future_date}")
-    print(f"🔍 DEBUG: Antecedência mínima: 60 minutos (não deve afetar)")
+    logger.debug(f"🔍 DEBUG: Data futura: {future_date}")
+    logger.debug(f"🔍 DEBUG: Antecedência mínima: 60 minutos (não deve afetar)")
 
     # ============================================
     # ACT: Buscar disponibilidade
@@ -1465,7 +1485,7 @@ def test_availability_shows_all_slots_for_future_dates(client, test_db):
     assert first_slot_time == "09:00", \
         f"Primeiro slot deveria ser 09:00, mas é {first_slot_time}"
 
-    print(f"✅ Data futura: todos os {len(slots)} slots disponíveis desde 09:00")
+    logger.info(f"✅ Data futura: todos os {len(slots)} slots disponíveis desde 09:00")
 
 
 # ============================================
@@ -1489,8 +1509,8 @@ def test_availability_long_service_duration_vs_short_workday(client, test_db):
         service_duration=60  # 1 hora
     )
 
-    print(f"🔍 DEBUG: Serviço: 60 minutos")
-    print(f"🔍 DEBUG: Expediente: 09:00-10:30 (1h30)")
+    logger.debug(f"🔍 DEBUG: Serviço: 60 minutos")
+    logger.debug(f"🔍 DEBUG: Expediente: 09:00-10:30 (1h30)")
 
     # ============================================
     # ACT: Buscar disponibilidade
@@ -1510,9 +1530,9 @@ def test_availability_long_service_duration_vs_short_workday(client, test_db):
     # ============================================
     slots = response.json()["available_slots"]
 
-    print(f"🔍 DEBUG: Slots encontrados: {len(slots)}")
+    logger.debug(f"🔍 DEBUG: Slots encontrados: {len(slots)}")
     for slot in slots:
-        print(f"  - {slot['time']} até {slot['end_time']}")
+        logger.debug(f"  - {slot['time']} até {slot['end_time']}")
 
     # Deve haver poucos slots (apenas os que cabem no expediente)
     assert len(slots) <= 3, "Deveria haver poucos slots devido à duração longa"
@@ -1523,7 +1543,7 @@ def test_availability_long_service_duration_vs_short_workday(client, test_db):
         assert end_time_obj <= time(10, 30), \
             f"Slot termina depois do expediente: {slot['end_time']}"
 
-    print(f"✅ Serviço longo vs expediente curto: apenas {len(slots)} slots válidos")
+    logger.info(f"✅ Serviço longo vs expediente curto: apenas {len(slots)} slots válidos")
 
 
 def test_availability_last_slot_does_not_exceed_end_time(client, test_db):
@@ -1564,13 +1584,13 @@ def test_availability_last_slot_does_not_exceed_end_time(client, test_db):
     last_slot = slots[-1]
     last_slot_end = datetime.strptime(last_slot["end_time"], "%H:%M").time()
 
-    print(f"🔍 DEBUG: Último slot: {last_slot['time']} - {last_slot['end_time']}")
-    print(f"🔍 DEBUG: Fim do expediente: 17:00")
+    logger.debug(f"🔍 DEBUG: Último slot: {last_slot['time']} - {last_slot['end_time']}")
+    logger.debug(f"🔍 DEBUG: Fim do expediente: 17:00")
 
     assert last_slot_end <= time(17, 0), \
         f"Último slot termina depois do expediente: {last_slot['end_time']}"
 
-    print(f"✅ Último slot respeita fim do expediente (termina às {last_slot['end_time']})")
+    logger.info(f"✅ Último slot respeita fim do expediente (termina às {last_slot['end_time']})")
 
 
 def test_availability_first_slot_starts_at_start_time(client, test_db):
@@ -1613,10 +1633,10 @@ def test_availability_first_slot_starts_at_start_time(client, test_db):
 
     first_slot = slots[0]
 
-    print(f"🔍 DEBUG: Primeiro slot: {first_slot['time']}")
-    print(f"🔍 DEBUG: Início do expediente: 10:00")
+    logger.debug(f"🔍 DEBUG: Primeiro slot: {first_slot['time']}")
+    logger.debug(f"🔍 DEBUG: Início do expediente: 10:00")
 
     assert first_slot["time"] == "10:00", \
         f"Primeiro slot deveria ser 10:00, mas é {first_slot['time']}"
 
-    print(f"✅ Primeiro slot começa exatamente no início do expediente (10:00)")
+    logger.info(f"✅ Primeiro slot começa exatamente no início do expediente (10:00)")
