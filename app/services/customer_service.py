@@ -11,7 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from typing import Optional, List
 
 from app.models import Customer
-from app.schemas.customer import CustomerCreate, CustomerUpdate
+from app.schemas.customer import CustomerCreate, CustomerUpdate, normalize_phone_format
 from app.core.exceptions import (
     CustomerNotFoundException,
     DuplicateLinkException
@@ -151,23 +151,30 @@ class CustomerService:
     
     @staticmethod
     def get_customer_by_phone_and_salon(
-        db: Session, 
+        db: Session,
         phone: str,
         salon_id: int
     ) -> Optional[Customer]:
         """
         Busca cliente por telefone em um salão específico.
-        
+
         Args:
             db: Sessão do banco
-            phone: Telefone do cliente (formato normalizado)
+            phone: Telefone do cliente (qualquer formato)
             salon_id: ID do salão
-            
+
         Returns:
             Cliente encontrado ou None
         """
+        # Normaliza o telefone para o formato padrão antes de buscar
+        try:
+            normalized_phone = normalize_phone_format(phone)
+        except ValueError:
+            # Telefone inválido, não vai encontrar
+            return None
+
         return db.query(Customer).filter(
-            Customer.phone == phone,
+            Customer.phone == normalized_phone,
             Customer.salon_id == salon_id
         ).first()
     
