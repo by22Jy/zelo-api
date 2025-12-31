@@ -131,63 +131,61 @@ class ServiceService:
         db.refresh(service)
         
         return service
-    
-@staticmethod
-def assign_services_to_professional(
-    db: Session,
-    professional_id: int,
-    service_ids: List[int],
-    salon_id: int
-) -> List[Service]:
-    """
-    Atribui serviços a um profissional.
-    
-    VALIDAÇÕES CRÍTICAS:
-    1. Profissional pertence ao salão
-    2. Todos os serviços pertencem ao salão
-    3. Não permite vincular recursos de salões diferentes
-    """
-    from app.services.professional_service import ProfessionalService as ProfService
-    
-    # ✅ VALIDAÇÃO 1: Profissional pertence ao salão
-    professional = ProfService.get_professional_by_id_or_fail(db, professional_id)
-    
-    if professional.salon_id != salon_id:
-        raise InvalidOperationException(
-            "Profissional não pertence a este salão"
-        )
-    
-    # ✅ VALIDAÇÃO 2: Todos os serviços pertencem ao salão E estão ativos
-    services = db.query(Service).filter(
-        Service.id.in_(service_ids),
-        Service.salon_id == salon_id,  # ← CRÍTICO: Mesmo salão!
-        Service.is_active
-    ).all()
-    
-    if len(services) != len(service_ids):
-        raise InvalidOperationException(
-            "Um ou mais serviços são inválidos ou não pertencem a este salão"
-        )
-    
-    # ✅ Agora temos certeza: professional e services são do mesmo salão!
-    
-    # Remover atribuições antigas
-    db.query(ProfessionalService).filter(
-        ProfessionalService.professional_id == professional_id
-    ).delete()
-    
-    # Criar novas atribuições
-    for service in services:
-        ps = ProfessionalService(
-            professional_id=professional_id,
-            service_id=service.id
-        )
-        db.add(ps)
-    
-    db.commit()
-    
-    return services
-    
+
+    @staticmethod
+    def assign_services_to_professional(
+        db: Session,
+        professional_id: int,
+        service_ids: List[int],
+        salon_id: int
+    ) -> List[Service]:
+        """
+        Atribui serviços a um profissional.
+
+        VALIDAÇÕES CRÍTICAS:
+        1. Profissional pertence ao salão
+        2. Todos os serviços pertencem ao salão
+        3. Não permite vincular recursos de salões diferentes
+        """
+        from app.services.professional_service import ProfessionalService as ProfService
+
+        # VALIDAÇÃO 1: Profissional pertence ao salão
+        professional = ProfService.get_professional_by_id_or_fail(db, professional_id)
+
+        if professional.salon_id != salon_id:
+            raise InvalidOperationException(
+                "Profissional não pertence a este salão"
+            )
+
+        # VALIDAÇÃO 2: Todos os serviços pertencem ao salão E estão ativos
+        services = db.query(Service).filter(
+            Service.id.in_(service_ids),
+            Service.salon_id == salon_id,
+            Service.is_active
+        ).all()
+
+        if len(services) != len(service_ids):
+            raise InvalidOperationException(
+                "Um ou mais serviços são inválidos ou não pertencem a este salão"
+            )
+
+        # Remover atribuições antigas
+        db.query(ProfessionalService).filter(
+            ProfessionalService.professional_id == professional_id
+        ).delete()
+
+        # Criar novas atribuições
+        for service in services:
+            ps = ProfessionalService(
+                professional_id=professional_id,
+                service_id=service.id
+            )
+            db.add(ps)
+
+        db.commit()
+
+        return services
+
     @staticmethod
     def get_services_by_professional(
         db: Session,
