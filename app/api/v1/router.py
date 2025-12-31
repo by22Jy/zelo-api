@@ -17,6 +17,7 @@ from app.api.v1.endpoints import (
     public_booking,
     appointments,
     professional_breaks,
+    dashboard,
 )
 
 api_router = APIRouter()
@@ -31,3 +32,4 @@ api_router.include_router(work_schedules.router)
 api_router.include_router(public_booking.router)
 api_router.include_router(appointments.router)
 api_router.include_router(professional_breaks.router)
+api_router.include_router(dashboard.router)
