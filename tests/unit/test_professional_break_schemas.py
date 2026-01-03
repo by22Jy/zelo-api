@@ -7,7 +7,7 @@ Cobre:
 """
 
 import pytest
-from datetime import time, date
+from datetime import time, date, timedelta
 from pydantic import ValidationError
 
 from app.schemas.professional_break import (
@@ -97,15 +97,16 @@ def test_recurring_break_create_end_before_start():
 
 def test_ponctual_break_create_valid():
     """Testa criação válida de intervalo pontual."""
+    future_date = date.today() + timedelta(days=30)
     data = {
         'break_type': BreakType.PONCTUAL,
-        'break_date': date(2025, 12, 25),
+        'break_date': future_date,
         'start_time': time(10, 0),
         'end_time': time(12, 0)
     }
     schema = PonctualBreakCreate(**data)
     assert schema.break_type == BreakType.PONCTUAL
-    assert schema.break_date == date(2025, 12, 25)
+    assert schema.break_date == future_date
 
 
 def test_ponctual_break_create_date_in_past():
