@@ -7,7 +7,7 @@ Dependencies de autenticação e autorização.
 Funções reutilizáveis para validação de JWT e permissões.
 """
 
-from fastapi import Depends, Header
+from fastapi import Depends, Header, Request
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 from jose import JWTError, jwt
@@ -28,12 +28,40 @@ from app.core.exceptions import (
 security = HTTPBearer(auto_error=False)
 
 
+def _extract_token(
+    credentials: Optional[HTTPAuthorizationCredentials],
+    request: Request
+) -> str:
+    """
+    Extrai o JWT do Authorization header ou do cookie access_token.
+
+    Prioridade:
+    1. Authorization: Bearer header (API clients, Postman)
+    2. Cookie access_token (browser)
+    """
+    # 1. Tentar Authorization header
+    if credentials:
+        return credentials.credentials
+
+    # 2. Tentar cookie
+    cookie_token = request.cookies.get("access_token")
+    if cookie_token:
+        return cookie_token
+
+    raise InvalidTokenException()
+
+
 def get_current_professional(
+    request: Request,
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(security),
     db: Session = Depends(get_db)
 ) -> Professional:
     """
     Dependency que retorna o profissional autenticado.
+
+    Suporta autenticação via:
+    1. Authorization: Bearer header (API clients, Postman)
+    2. Cookie access_token (browser)
 
     Valida:
     - Token JWT válido
@@ -42,60 +70,42 @@ def get_current_professional(
     - Salão está ativo
     - Profissional pertence ao salão do token
 
-    Args:
-        credentials: Credenciais Bearer do header Authorization
-        db: Sessão do banco de dados
-
-    Returns:
-        Professional autenticado e validado
-
-    Raises:
-        InvalidTokenException: Token inválido ou expirado
-        IncompleteTokenException: Token sem dados necessários
-        ProfessionalNotFoundException: Profissional não existe
-        ProfessionalInactiveException: Profissional inativo
-        SalonInactiveException: Salão inativo
-
     Usage:
         @router.get("/me")
         def get_me(current_user: Professional = Depends(get_current_professional)):
             return current_user
     """
-    # Se não há credenciais, retornar erro 401
-    if not credentials:
-        raise InvalidTokenException()
+    token = _extract_token(credentials, request)
 
-    token = credentials.credentials
-    
     # Decodificar token
     try:
         payload = jwt.decode(
-            token, 
-            settings.SECRET_KEY, 
+            token,
+            settings.SECRET_KEY,
             algorithms=[settings.ALGORITHM]
         )
     except JWTError:
         raise InvalidTokenException()
-    
+
     # Extrair dados
     professional_id: str = payload.get("sub")
     salon_id: int = payload.get("salon_id")
-    
+
     if not professional_id or not salon_id:
         raise IncompleteTokenException()
-    
+
     # Buscar profissional
     professional = ProfessionalService.get_professional_by_id(
-        db, 
+        db,
         int(professional_id)
     )
-    
+
     if not professional:
         raise ProfessionalNotFoundException()
-    
+
     # Validar acesso (profissional ativo + salão ativo + salão correto)
     AuthService.validate_professional_access(professional, salon_id)
-    
+
     return professional
 
 
@@ -241,22 +251,16 @@ def require_role(*allowed_roles: ProfessionalRole):
 
 
 def get_optional_current_professional(
+    request: Request,
     authorization: Optional[str] = Header(None),
     db: Session = Depends(get_db)
 ) -> Optional[Professional]:
     """
     Dependency para obter profissional atual se autenticado (opcional).
-    
+
     Não lança exceção se não houver token. Retorna None se não autenticado.
-    Útil para endpoints públicos com comportamento diferente para logados.
-    
-    Args:
-        authorization: Header Authorization (opcional)
-        db: Sessão do banco de dados
-    
-    Returns:
-        Professional se autenticado e válido, None caso contrário
-    
+    Suporta Authorization header e cookie access_token.
+
     Usage:
         @router.get("/public-info")
         def public_info(
@@ -266,42 +270,45 @@ def get_optional_current_professional(
                 return {"message": f"Olá, {user.name}!"}
             return {"message": "Olá, visitante!"}
     """
-    if not authorization or not authorization.startswith("Bearer "):
-        return None
-    
-    try:
+    # Extrair token do header ou cookie
+    token = None
+    if authorization and authorization.startswith("Bearer "):
         token = authorization.replace("Bearer ", "")
-        
+    else:
+        token = request.cookies.get("access_token")
+
+    if not token:
+        return None
+
+    try:
         payload = jwt.decode(
             token,
             settings.SECRET_KEY,
             algorithms=[settings.ALGORITHM]
         )
-        
+
         professional_id = payload.get("sub")
         salon_id = payload.get("salon_id")
-        
+
         if not professional_id or not salon_id:
             return None
-        
+
         professional = ProfessionalService.get_professional_by_id(
             db,
             int(professional_id)
         )
-        
+
         if not professional or not professional.is_active:
             return None
-        
-        # Validação adicional opcional
+
         try:
             AuthService.validate_professional_access(professional, salon_id)
         except Exception:
             return None
-        
+
         return professional
-    
+
     except Exception:
-        # Qualquer erro, retorna None (não autenticado)
         return None
 
 

@@ -18,7 +18,7 @@ from app.models.base import Base
 from app.core.config import settings
 
 # ✅ Importar todos os modelos (para autogenerate funcionar)
-from app.models import Salon, Professional  # noqa: F401
+from app.models import Salon, Professional, RefreshToken  # noqa: F401
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.

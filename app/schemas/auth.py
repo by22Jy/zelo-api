@@ -43,13 +43,10 @@ class RegisterRequest(BaseModel):
 class RegisterResponse(BaseModel):
     """
     Schema de resposta após registro bem-sucedido.
-    
-    Retorna token para login automático e dados criados.
+
+    Tokens são enviados via cookies httpOnly.
     """
-    access_token: str
-    token_type: str = "bearer"
-    professional_id: int
-    salon_id: int
+    user: dict
     message: str = "Conta criada com sucesso!"
 
 
@@ -76,18 +73,14 @@ class LoginRequest(BaseModel):
 class LoginResponse(BaseModel):
     """
     Schema de resposta após login bem-sucedido.
-    
-    Retorna token JWT e dados do usuário.
+
+    Tokens são enviados via cookies httpOnly.
     """
-    access_token: str
-    token_type: str = "bearer"
-    user: dict # dados do profissional logado
+    user: dict
 
     model_config = ConfigDict(
         json_schema_extra={
             "example": {
-                "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-                "token_type": "bearer",
                 "user": {
                     "id": 1,
                     "email": "dono@salao.com",

@@ -1,6 +1,9 @@
 """
-Funções auxiliares para JWT.
+Funções auxiliares para JWT e tokens.
 """
+
+import hashlib
+import secrets
 
 from jose import jwt
 from datetime import datetime, timedelta, timezone
@@ -32,3 +35,26 @@ def create_access_token(data: dict) -> str:
     )
     
     return encoded_jwt
+
+
+def create_refresh_token() -> str:
+    """
+    Gera um token opaco para refresh.
+
+    Returns:
+        Token URL-safe de 32 bytes
+    """
+    return secrets.token_urlsafe(32)
+
+
+def hash_token(token: str) -> str:
+    """
+    Gera SHA-256 de um token.
+
+    Args:
+        token: Token em texto
+
+    Returns:
+        Hash hexadecimal do token
+    """
+    return hashlib.sha256(token.encode()).hexdigest()

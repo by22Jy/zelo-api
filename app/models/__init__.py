@@ -17,6 +17,7 @@ from app.models.professional_service import ProfessionalService
 from app.models.customer import Customer
 from app.models.work_schedule import WorkSchedule
 from app.models.appointment import Appointment, AppointmentStatus
+from app.models.refresh_token import RefreshToken
 
 __all__ = [
     "Base",
@@ -30,5 +31,6 @@ __all__ = [
     "Customer",
     "WorkSchedule",
     "Appointment",
-    "AppointmentStatus"
+    "AppointmentStatus",
+    "RefreshToken"
 ]
