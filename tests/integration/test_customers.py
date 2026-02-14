@@ -50,8 +50,8 @@ def create_salon_with_service_and_schedule(client, test_db):
     assert register_response.status_code == status.HTTP_201_CREATED
 
     register_result = register_response.json()
-    salon_id = register_result["salon_id"]
-    professional_id = register_result["professional_id"]
+    salon_id = register_result["user"]["salon_id"]
+    professional_id = register_result["user"]["id"]
 
     # ============================================
     # 2. Login
@@ -61,7 +61,7 @@ def create_salon_with_service_and_schedule(client, test_db):
         "password": "senha12345678"
     })
     assert login_response.status_code == status.HTTP_200_OK
-    token = login_response.json()["access_token"]
+    token = login_response.cookies["access_token"]
     headers = {"Authorization": f"Bearer {token}"}
 
     # ============================================
@@ -622,14 +622,14 @@ def test_same_phone_different_salons(client, test_db):
     register_response_b = client.post("/api/v1/auth/register", json=register_b)
     assert register_response_b.status_code == status.HTTP_201_CREATED
 
-    salon_b_id = register_response_b.json()["salon_id"]
+    salon_b_id = register_response_b.json()["user"]["salon_id"]
 
     # Login no salão B
     login_b = client.post("/api/v1/auth/login", json={
         "email": "donob@salaob.com",
         "password": "senha12345678"
     })
-    token_b = login_b.json()["access_token"]
+    token_b = login_b.cookies["access_token"]
     headers_b = {"Authorization": f"Bearer {token_b}"}
 
     # Buscar slug do salão B
@@ -644,7 +644,7 @@ def test_same_phone_different_salons(client, test_db):
         "duration_minutes": 60
     }, headers=headers_b)
     service_b_id = service_b_response.json()["id"]
-    professional_b_id = register_response_b.json()["professional_id"]
+    professional_b_id = register_response_b.json()["user"]["id"]
 
     # Associar profissional B ao serviço B (direto no banco)
     from app.models import ProfessionalService

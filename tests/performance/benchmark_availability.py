@@ -91,15 +91,15 @@ def create_benchmark_setup(client, test_db) -> Dict:
     assert register_response.status_code == status.HTTP_201_CREATED
 
     result = register_response.json()
-    salon_id = result["salon_id"]
-    professional_id = result["professional_id"]
+    salon_id = result["user"]["salon_id"]
+    professional_id = result["user"]["id"]
 
     # Login
     login_response = client.post("/api/v1/auth/login", json={
         "email": email,
         "password": "senha12345678"
     })
-    token = login_response.json()["access_token"]
+    token = login_response.cookies["access_token"]
     headers = {"Authorization": f"Bearer {token}"}
 
     # Buscar slug
