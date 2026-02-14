@@ -57,8 +57,9 @@ class Settings(BaseSettings):
     LOG_LEVEL: str = "INFO"  # ← IMPORTANTE: Anotação de tipo!
     
     # ============================================
-    # CACHE
+    # REDIS / CACHE
     # ============================================
+    REDIS_URL: str = ""
     CACHE_TTL_SECONDS: int = 300
     
     # ============================================
@@ -73,7 +74,16 @@ class Settings(BaseSettings):
     RATE_LIMIT_LOGIN: str = "5/minute"
     RATE_LIMIT_PUBLIC: str = "30/minute"
     RATE_LIMIT_AUTHENTICATED: str = "100/minute"
-    RATE_LIMIT_STORAGE_URI: str = "memory://"
+    RATE_LIMIT_STORAGE_URI: str = ""
+
+    def model_post_init(self, __context: object) -> None:
+        if not self.RATE_LIMIT_STORAGE_URI:
+            if self.REDIS_URL:
+                # Usa Redis DB 1 (diferente do cache em DB 0)
+                base = self.REDIS_URL.rsplit("/", 1)[0]
+                object.__setattr__(self, "RATE_LIMIT_STORAGE_URI", f"{base}/1")
+            else:
+                object.__setattr__(self, "RATE_LIMIT_STORAGE_URI", "memory://")
 
     # ============================================
     # FEATURE FLAGS
