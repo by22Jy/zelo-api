@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.core.database import get_db
 from app.core.logging_config import get_logger
+from app.core.rate_limit import limiter
 from app.models.professional_break import ProfessionalBreak, BreakType
 from app.models.appointment import Appointment, AppointmentStatus
 
@@ -29,6 +30,21 @@ logging.basicConfig(
 
 # URL do banco de teste - DEVE apontar para porta 5433
 TEST_DATABASE_URL = "postgresql://salon_user:salon_password_dev@localhost:5433/salon_db_test"
+
+
+# ================================================
+# FIXTURE: Reset Rate Limiter entre testes
+# ================================================
+
+@pytest.fixture(autouse=True)
+def reset_rate_limiter():
+    """
+    Limpa contadores do rate limiter entre testes.
+
+    autouse=True garante que roda automaticamente para CADA teste.
+    """
+    yield
+    limiter.reset()
 
 
 # ================================================
@@ -403,9 +419,9 @@ def auth_with_work_schedule(client, test_db):
     })
     assert login_response.status_code == 200
 
-    token = login_response.json()["access_token"]
-    professional_id = register_response.json()["professional_id"]
-    salon_id = register_response.json()["salon_id"]
+    token = login_response.cookies["access_token"]
+    professional_id = register_response.json()["user"]["id"]
+    salon_id = register_response.json()["user"]["salon_id"]
 
     # 3. Habilitar custom breaks no salão
     salon = test_db.query(Salon).filter(Salon.id == salon_id).first()

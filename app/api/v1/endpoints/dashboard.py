@@ -11,11 +11,13 @@ Rotas:
 - GET /dashboard - Métricas consolidadas do dashboard
 """
 
-from fastapi import APIRouter, Depends, HTTPException, status, Query
+from fastapi import APIRouter, Depends, HTTPException, Request, status, Query
 from sqlalchemy.orm import Session
 from datetime import date
 
+from app.core.config import settings
 from app.core.database import get_db
+from app.core.rate_limit import limiter
 from app.dependencies.auth import get_current_professional
 from app.models import Professional, ProfessionalRole
 from app.schemas.dashboard import DashboardResponse
@@ -132,7 +134,9 @@ def check_admin_permission(current_user: Professional):
         403: {"description": "Sem permissão"}
     }
 )
+@limiter.limit(settings.RATE_LIMIT_AUTHENTICATED)
 def get_dashboard(
+    request: Request,
     start_date: date = Query(..., description="Data inicial do período"),
     end_date: date = Query(..., description="Data final do período"),
     current_user: Professional = Depends(get_current_professional),

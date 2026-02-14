@@ -57,6 +57,15 @@ class Settings(BaseSettings):
     SLOW_REQUEST_THRESHOLD: float = 1.0
 
     # ============================================
+    # RATE LIMITING
+    # ============================================
+    RATE_LIMIT_ENABLED: bool = True
+    RATE_LIMIT_LOGIN: str = "5/minute"
+    RATE_LIMIT_PUBLIC: str = "30/minute"
+    RATE_LIMIT_AUTHENTICATED: str = "100/minute"
+    RATE_LIMIT_STORAGE_URI: str = "memory://"
+
+    # ============================================
     # FEATURE FLAGS
     # ============================================
     USE_CUSTOM_BREAKS: bool = True

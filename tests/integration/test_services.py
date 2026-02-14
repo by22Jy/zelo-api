@@ -57,8 +57,8 @@ def test_create_service(client, test_db):
     login_response = client.post("/api/v1/auth/login", json=login_data)
     assert login_response.status_code == status.HTTP_200_OK
 
-    token = login_response.json()["access_token"]
-    salon_id = register_response.json()["salon_id"]
+    token = login_response.cookies["access_token"]
+    salon_id = register_response.json()["user"]["salon_id"]
     headers = {"Authorization": f"Bearer {token}"}
 
     # ============================================
@@ -168,7 +168,7 @@ def test_create_duplicate_service_name(client, test_db):
         "password": "senha12345678"
     })
 
-    token = login_response.json()["access_token"]
+    token = login_response.cookies["access_token"]
     headers = {"Authorization": f"Bearer {token}"}
 
     # ============================================
@@ -234,7 +234,7 @@ def test_create_service_with_invalid_price(client, test_db):
         "password": "senha12345678"
     })
 
-    token = login_response.json()["access_token"]
+    token = login_response.cookies["access_token"]
     headers = {"Authorization": f"Bearer {token}"}
 
     # ============================================
@@ -337,8 +337,8 @@ def test_create_service_with_different_salons(client, test_db):
         "password": "senha12345678"
     })
 
-    token_a = login_a.json()["access_token"]
-    salon_a_id = register_a.json()["salon_id"]
+    token_a = login_a.cookies["access_token"]
+    salon_a_id = register_a.json()["user"]["salon_id"]
     headers_a = {"Authorization": f"Bearer {token_a}"}
 
     # ============================================
@@ -361,8 +361,8 @@ def test_create_service_with_different_salons(client, test_db):
         "password": "senha12345678"
     })
 
-    token_b = login_b.json()["access_token"]
-    salon_b_id = register_b.json()["salon_id"]
+    token_b = login_b.cookies["access_token"]
+    salon_b_id = register_b.json()["user"]["salon_id"]
     headers_b = {"Authorization": f"Bearer {token_b}"}
 
     # ============================================

@@ -380,6 +380,20 @@ class ScheduleConflictException(BaseException):
 # EXCEÇÕES DE CUSTOMERS
 # ============================================
 
+class RateLimitExceededException(SalonAPIException):
+    """
+    Limite de requisições excedido.
+
+    Usado em: Rate limiting
+    Status: 429 TOO MANY REQUESTS
+    """
+    def __init__(self, detail: str = "Limite de requisições excedido. Tente novamente em instantes."):
+        super().__init__(
+            status_code=429,
+            detail=detail
+        )
+
+
 class CustomerNotFoundException(SalonAPIException):
     """
     Cliente não encontrado no banco de dados.

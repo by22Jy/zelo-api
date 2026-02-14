@@ -11,11 +11,13 @@ Validações incluem:
 - Conflitos com agendamentos existentes
 """
 
-from fastapi import APIRouter, Depends, status, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 from typing import List
 
+from app.core.config import settings
 from app.core.database import get_db
+from app.core.rate_limit import limiter
 from app.dependencies.auth import get_current_professional
 from app.models import Professional
 from app.schemas.professional_break import (
@@ -125,7 +127,9 @@ router = APIRouter(prefix="/professionals/me/breaks", tags=["Professional Breaks
         }
     }
 )
+@limiter.limit(settings.RATE_LIMIT_AUTHENTICATED)
 def create_recurring_break(
+    request: Request,
     data: RecurringBreakCreate,
     db: Session = Depends(get_db),
     current_user: Professional = Depends(get_current_professional),
@@ -257,7 +261,9 @@ def create_recurring_break(
         }
     }
 )
+@limiter.limit(settings.RATE_LIMIT_AUTHENTICATED)
 def create_ponctual_break(
+    request: Request,
     data: PonctualBreakCreate,
     db: Session = Depends(get_db),
     current_user: Professional = Depends(get_current_professional),
@@ -367,7 +373,9 @@ def create_ponctual_break(
         }
     }
 )
+@limiter.limit(settings.RATE_LIMIT_AUTHENTICATED)
 def list_breaks(
+    request: Request,
     include_inactive: bool = False,
     db: Session = Depends(get_db),
     current_user: Professional = Depends(get_current_professional),
@@ -501,7 +509,9 @@ def list_breaks(
         }
     }
 )
+@limiter.limit(settings.RATE_LIMIT_AUTHENTICATED)
 def update_break(
+    request: Request,
     break_id: int,
     data: ProfessionalBreakUpdate,
     db: Session = Depends(get_db),
@@ -602,7 +612,9 @@ def update_break(
         }
     }
 )
+@limiter.limit(settings.RATE_LIMIT_AUTHENTICATED)
 def delete_break(
+    request: Request,
     break_id: int,
     db: Session = Depends(get_db),
     current_user: Professional = Depends(get_current_professional),

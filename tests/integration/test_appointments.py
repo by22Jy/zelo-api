@@ -76,8 +76,8 @@ def create_appointment_setup(
     assert register_response.status_code == status.HTTP_201_CREATED
 
     register_result = register_response.json()
-    salon_id = register_result["salon_id"]
-    professional_id = register_result["professional_id"]
+    salon_id = register_result["user"]["salon_id"]
+    professional_id = register_result["user"]["id"]
 
     # ============================================
     # 2. Login
@@ -87,7 +87,7 @@ def create_appointment_setup(
         "password": "senha12345678"
     })
     assert login_response.status_code == status.HTTP_200_OK
-    token = login_response.json()["access_token"]
+    token = login_response.cookies["access_token"]
     headers = {"Authorization": f"Bearer {token}"}
 
     # ============================================
@@ -2570,6 +2570,8 @@ def test_cancel_appointment_requires_authentication(client, test_db):
     # ============================================
     # ACT - Tentar cancelar SEM autenticação
     # ============================================
+    client.cookies.clear()  # Limpar cookies de autenticação do setup
+
     cancel_data = {
         "cancellation_reason": "Tentativa sem autenticação"
     }
@@ -2810,6 +2812,8 @@ def test_check_in_requires_authentication(client, test_db):
     # ============================================
     # ACT - Tentar check-in SEM autenticação
     # ============================================
+    client.cookies.clear()  # Limpar cookies de autenticação do setup
+
     checkin_response = client.patch(
         f"/api/v1/appointments/{appointment_id}/check-in",
         json={}
@@ -3300,6 +3304,8 @@ def test_no_show_requires_authentication(client, test_db):
     # ============================================
     # ACT - Tentar registrar no-show SEM autenticação
     # ============================================
+    client.cookies.clear()  # Limpar cookies de autenticação do setup
+
     no_show_response = client.patch(
         f"/api/v1/appointments/{appointment_id}/no-show",
         json={}
@@ -3519,7 +3525,7 @@ def test_register_no_show_professional_can_only_mark_own(client, test_db):
             "password": "senha123"
         }
     )
-    second_token = login_response.json()["access_token"]
+    second_token = login_response.cookies["access_token"]
     second_headers = {"Authorization": f"Bearer {second_token}"}
 
     # Criar agendamento para o PRIMEIRO profissional
@@ -3591,7 +3597,7 @@ def test_register_no_show_admin_can_mark_any(client, test_db):
             "password": "admin123"
         }
     )
-    admin_token = login_response.json()["access_token"]
+    admin_token = login_response.cookies["access_token"]
     admin_headers = {"Authorization": f"Bearer {admin_token}"}
 
     # Criar agendamento para o PROFESSIONAL (do setup)

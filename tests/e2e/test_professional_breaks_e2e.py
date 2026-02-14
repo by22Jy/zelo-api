@@ -71,9 +71,9 @@ def e2e_setup(client, test_db):
     login_response = client.post("/api/v1/auth/login", json=login_data)
     assert login_response.status_code == 200
 
-    token = login_response.json()["access_token"]
-    professional_id = register_response.json()["professional_id"]
-    salon_id = register_response.json()["salon_id"]
+    token = login_response.cookies["access_token"]
+    professional_id = register_response.json()["user"]["id"]
+    salon_id = register_response.json()["user"]["salon_id"]
 
     # Atualizar salão para permitir breaks customizados
     salon = test_db.query(Salon).filter(Salon.id == salon_id).first()
@@ -474,8 +474,8 @@ class TestProfessionalBreaksE2E:
             "email": "owner1@permtest.com",
             "password": "senha12345678"
         })
-        owner1_token = login1.json()["access_token"]
-        salon1_id = reg1_response.json()["salon_id"]
+        owner1_token = login1.cookies["access_token"]
+        salon1_id = reg1_response.json()["user"]["salon_id"]
 
         # Atualizar salão para permitir breaks
         salon1 = test_db.query(Salon).filter(Salon.id == salon1_id).first()
@@ -501,7 +501,7 @@ class TestProfessionalBreaksE2E:
             "email": "prof1@permtest.com",
             "password": "senha12345678"
         })
-        prof1_token = login_prof1.json()["access_token"]
+        prof1_token = login_prof1.cookies["access_token"]
 
         # Professional cria break (DEVE FUNCIONAR)
         prof1_break = client.post(
@@ -550,8 +550,8 @@ class TestProfessionalBreaksE2E:
             "email": "owner2@permtest.com",
             "password": "senha12345678"
         })
-        owner2_token = login2.json()["access_token"]
-        salon2_id = reg2_response.json()["salon_id"]
+        owner2_token = login2.cookies["access_token"]
+        salon2_id = reg2_response.json()["user"]["salon_id"]
 
         # NÃO atualizar allow_custom_breaks (deixar False por padrão)
         salon2 = test_db.query(Salon).filter(Salon.id == salon2_id).first()
@@ -575,7 +575,7 @@ class TestProfessionalBreaksE2E:
             "email": "prof2@permtest.com",
             "password": "senha12345678"
         })
-        prof2_token = login_prof2.json()["access_token"]
+        prof2_token = login_prof2.cookies["access_token"]
 
         # Professional tenta criar break (DEVE FALHAR 403)
         prof2_break = client.post(

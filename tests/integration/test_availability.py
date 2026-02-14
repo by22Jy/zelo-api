@@ -74,8 +74,8 @@ def create_availability_setup(
     assert register_response.status_code == status.HTTP_201_CREATED
 
     register_result = register_response.json()
-    salon_id = register_result["salon_id"]
-    professional_id = register_result["professional_id"]
+    salon_id = register_result["user"]["salon_id"]
+    professional_id = register_result["user"]["id"]
 
     # ============================================
     # 2. Login
@@ -85,7 +85,7 @@ def create_availability_setup(
         "password": "senha12345678"
     })
     assert login_response.status_code == status.HTTP_200_OK
-    token = login_response.json()["access_token"]
+    token = login_response.cookies["access_token"]
     headers = {"Authorization": f"Bearer {token}"}
 
     # ============================================

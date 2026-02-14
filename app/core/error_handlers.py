@@ -14,9 +14,52 @@ from fastapi.exceptions import RequestValidationError
 from sqlalchemy.exc import IntegrityError, OperationalError
 import logging
 
+from slowapi.errors import RateLimitExceeded
+
 from app.core.exceptions import SalonAPIException
 
 logger = logging.getLogger(__name__)
+
+
+def _inject_rate_limit_headers(request: Request, response: JSONResponse) -> JSONResponse:
+    """
+    Injeta headers X-RateLimit-* na resposta se disponíveis.
+
+    Quando um endpoint com rate limit lança exceção, o decorator do slowapi
+    não consegue injetar os headers. Esta função faz isso manualmente
+    usando os dados armazenados no request.state pelo slowapi.
+    """
+    view_rate_limit = getattr(request.state, "view_rate_limit", None)
+    if view_rate_limit is not None:
+        try:
+            request.app.state.limiter._inject_headers(response, view_rate_limit)
+        except Exception:
+            pass
+    return response
+
+
+async def rate_limit_exceeded_handler(
+    request: Request,
+    exc: RateLimitExceeded
+) -> JSONResponse:
+    """
+    Handler para erro de rate limit excedido (429).
+    """
+    logger.warning(
+        f"RateLimitExceeded: {exc.detail} | "
+        f"Path: {request.url.path} | "
+        f"Method: {request.method}"
+    )
+
+    response = JSONResponse(
+        status_code=429,
+        content={
+            "error": "RateLimitExceeded",
+            "detail": f"Limite de requisições excedido: {exc.detail}",
+            "status_code": 429
+        }
+    )
+    return _inject_rate_limit_headers(request, response)
 
 
 async def salon_api_exception_handler(
@@ -39,7 +82,7 @@ async def salon_api_exception_handler(
         f"Method: {request.method}"
     )
     
-    return JSONResponse(
+    response = JSONResponse(
         status_code=exc.status_code,
         content={
             "error": exc.__class__.__name__,
@@ -47,6 +90,7 @@ async def salon_api_exception_handler(
             "status_code": exc.status_code
         }
     )
+    return _inject_rate_limit_headers(request, response)
 
 
 async def validation_exception_handler(

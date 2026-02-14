@@ -19,7 +19,7 @@ Rotas:
 - GET /appointments/stats - Estatísticas
 """
 
-from fastapi import APIRouter, Depends, HTTPException, status, Query
+from fastapi import APIRouter, Depends, HTTPException, Request, status, Query
 from sqlalchemy.orm import Session
 from datetime import date
 from typing import Optional
@@ -39,6 +39,8 @@ from app.schemas.appointment import (
 )
 from app.services.appointment_service import AppointmentService
 from app.core.exceptions import InsufficientPermissionsException
+from app.core.config import settings
+from app.core.rate_limit import limiter
 
 router = APIRouter(prefix="/appointments", tags=["Gestão de Agendamentos"])
 
@@ -93,7 +95,9 @@ def check_permission(
     - PROFESSIONAL: Vê apenas seus próprios agendamentos
     """
 )
+@limiter.limit(settings.RATE_LIMIT_AUTHENTICATED)
 def list_appointments(
+    request: Request,
     appointment_date: Optional[date] = Query(None, description="Data específica"),
     start_date: Optional[date] = Query(None, description="Data inicial (intervalo)"),
     end_date: Optional[date] = Query(None, description="Data final (intervalo)"),
@@ -183,7 +187,9 @@ def list_appointments(
     - PROFESSIONAL: Só pode ver seus próprios agendamentos
     """
 )
+@limiter.limit(settings.RATE_LIMIT_AUTHENTICATED)
 def get_appointment(
+    request: Request,
     appointment_id: int,
     current_user: Professional = Depends(get_current_professional),
     db: Session = Depends(get_db)
@@ -250,7 +256,9 @@ def get_appointment(
         404: {"description": "Cliente ou serviço não encontrado"}
     }
 )
+@limiter.limit(settings.RATE_LIMIT_AUTHENTICATED)
 def create_appointment(
+    request: Request,
     data: AppointmentCreate,
     current_user: Professional = Depends(get_current_professional),
     db: Session = Depends(get_db)
@@ -345,7 +353,9 @@ def create_appointment(
     - PROFESSIONAL: Só pode atualizar seus próprios
     """
 )
+@limiter.limit(settings.RATE_LIMIT_AUTHENTICATED)
 def update_appointment(
+    request: Request,
     appointment_id: int,
     data: AppointmentUpdate,
     current_user: Professional = Depends(get_current_professional),
@@ -442,7 +452,9 @@ def update_appointment(
     - PROFESSIONAL: Só pode cancelar seus próprios
     """
 )
+@limiter.limit(settings.RATE_LIMIT_AUTHENTICATED)
 def cancel_appointment(
+    request: Request,
     appointment_id: int,
     data: AppointmentCancel,
     current_user: Professional = Depends(get_current_professional),
@@ -537,7 +549,9 @@ def cancel_appointment(
     - PROFESSIONAL: Só pode atualizar seus próprios
     """
 )
+@limiter.limit(settings.RATE_LIMIT_AUTHENTICATED)
 def update_appointment_status(
+    request: Request,
     appointment_id: int,
     data: AppointmentStatusUpdate,
     current_user: Professional = Depends(get_current_professional),
@@ -642,7 +656,9 @@ def update_appointment_status(
     - ADMIN/OWNER: Pode fazer check-in de qualquer agendamento do salão
     """
 )
+@limiter.limit(settings.RATE_LIMIT_AUTHENTICATED)
 def check_in_appointment(
+    request: Request,
     appointment_id: int,
     data: AppointmentCheckIn,
     current_user: Professional = Depends(get_current_professional),
@@ -737,7 +753,9 @@ def check_in_appointment(
     - ADMIN/OWNER: Podem registrar no-show de qualquer agendamento do salão
     """
 )
+@limiter.limit(settings.RATE_LIMIT_AUTHENTICATED)
 def register_no_show_appointment(
+    request: Request,
     appointment_id: int,
     data: AppointmentNoShow,
     current_user: Professional = Depends(get_current_professional),
@@ -849,7 +867,9 @@ def register_no_show_appointment(
         }
     }
 )
+@limiter.limit(settings.RATE_LIMIT_AUTHENTICATED)
 def get_appointment_stats(
+    request: Request,
     start_date: date = Query(..., description="Data inicial"),
     end_date: date = Query(..., description="Data final"),
     current_user: Professional = Depends(get_current_professional),

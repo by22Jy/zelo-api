@@ -67,19 +67,15 @@ def test_register_new_salon(client, test_db):
     
     # 2. Resposta deve ter estrutura correta
     response_data = response.json()
-    assert "access_token" in response_data
-    assert "token_type" in response_data
-    assert response_data["token_type"] == "bearer"
-    assert "professional_id" in response_data
-    assert "salon_id" in response_data
-    assert "message" in response_data
-    
+    assert "user" in response_data
+    assert "access_token" in response.cookies
+
     # 3. IDs devem ser números positivos
-    assert response_data["professional_id"] > 0
-    assert response_data["salon_id"] > 0
-    
+    assert response_data["user"]["id"] > 0
+    assert response_data["user"]["salon_id"] > 0
+
     # 4. Token não deve estar vazio
-    assert len(response_data["access_token"]) > 20
+    assert len(response.cookies["access_token"]) > 20
     
     # ============================================
     # VERIFICAR NO BANCO DE DADOS
@@ -89,7 +85,7 @@ def test_register_new_salon(client, test_db):
     
     # Verificar se salão foi criado
     salon = test_db.query(Salon).filter(
-        Salon.id == response_data["salon_id"]
+        Salon.id == response_data["user"]["salon_id"]
     ).first()
     
     assert salon is not None
@@ -100,7 +96,7 @@ def test_register_new_salon(client, test_db):
     
     # Verificar se profissional foi criado
     professional = test_db.query(Professional).filter(
-        Professional.id == response_data["professional_id"]
+        Professional.id == response_data["user"]["id"]
     ).first()
     
     assert professional is not None
@@ -264,11 +260,10 @@ def test_login_and_get_salon_info(client, test_db):
     login_response = client.post("/api/v1/auth/login", json=login_data)
     assert login_response.status_code == status.HTTP_200_OK
     
-    login_result = login_response.json()
-    assert "access_token" in login_result
-    
+    assert "access_token" in login_response.cookies
+
     # Extrair token para usar nas próximas requisições
-    token = login_result["access_token"]
+    token = login_response.cookies["access_token"]
     
     # ============================================
     # PASSO 3: BUSCAR DADOS DO SALÃO (autenticado)
@@ -335,7 +330,7 @@ def test_update_salon_info(client, test_db):
         "password": "senha12345678"
     })
     
-    token = login_response.json()["access_token"]
+    token = login_response.cookies["access_token"]
     headers = {"Authorization": f"Bearer {token}"}
     
     # ============================================
@@ -389,7 +384,7 @@ def test_cannot_update_salon_name(client, test_db):
         "password": "senha12345678"
     })
     
-    token = login_response.json()["access_token"]
+    token = login_response.cookies["access_token"]
     headers = {"Authorization": f"Bearer {token}"}
     
     # ============================================
@@ -457,7 +452,7 @@ def test_can_update_salon_address_and_phone(client, test_db):
         "password": "senha12345678"
     })
     
-    token = login_response.json()["access_token"]
+    token = login_response.cookies["access_token"]
     headers = {"Authorization": f"Bearer {token}"}
     
     # ============================================
@@ -510,7 +505,7 @@ def test_update_salon_with_same_name_is_allowed(client, test_db):
         "password": "senha12345678"
     })
     
-    token = login_response.json()["access_token"]
+    token = login_response.cookies["access_token"]
     headers = {"Authorization": f"Bearer {token}"}
     
     # ============================================
@@ -556,7 +551,7 @@ def test_get_salon_returns_slug(client, test_db):
         "password": "senha12345678"
     })
     
-    token = login_response.json()["access_token"]
+    token = login_response.cookies["access_token"]
     headers = {"Authorization": f"Bearer {token}"}
     
     # Act: Buscar dados do salão

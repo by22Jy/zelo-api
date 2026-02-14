@@ -11,17 +11,21 @@ from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from sqlalchemy.exc import IntegrityError, OperationalError
 from fastapi.middleware.cors import CORSMiddleware
+from slowapi.errors import RateLimitExceeded
+from slowapi.middleware import SlowAPIMiddleware
 
 from app.core.config import settings
 from app.api.v1.router import api_router
 
 from app.core.error_handlers import (
+    rate_limit_exceeded_handler,
     salon_api_exception_handler,
     validation_exception_handler,
     integrity_error_handler,
     operational_error_handler,
     generic_exception_handler
 )
+from app.core.rate_limit import limiter
 from app.middleware.performance import PerformanceMiddleware
 from app.core.exceptions import SalonAPIException
 from app.core.logging_config import setup_logging
@@ -59,6 +63,12 @@ app = FastAPI(
 )
 
 # ================================================
+# RATE LIMITING
+# ================================================
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, rate_limit_exceeded_handler)
+
+# ================================================
 # REGISTRAR EXCEPTION HANDLERS
 # ================================================
 
@@ -88,6 +98,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Configurar middleware de rate limiting
+app.add_middleware(SlowAPIMiddleware)
+
 # Configurar middleware de monitoramento de performance
 app.add_middleware(PerformanceMiddleware)
 
@@ -96,6 +109,7 @@ app.include_router(api_router, prefix=settings.API_V1_PREFIX)
 
 
 @app.get("/")
+@limiter.exempt
 def root():
     """Endpoint raiz - informações da API"""
     return {
@@ -107,6 +121,7 @@ def root():
 
 
 @app.get("/health")
+@limiter.exempt
 def health_check():
     """Health check - útil para monitoramento"""
     return {

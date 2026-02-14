@@ -58,8 +58,8 @@ def test_create_work_schedule(client, test_db):
     login_response = client.post("/api/v1/auth/login", json=login_data)
     assert login_response.status_code == status.HTTP_200_OK
 
-    token = login_response.json()["access_token"]
-    professional_id = register_response.json()["professional_id"]
+    token = login_response.cookies["access_token"]
+    professional_id = register_response.json()["user"]["id"]
     headers = {"Authorization": f"Bearer {token}"}
 
     # ============================================
@@ -152,14 +152,14 @@ def test_create_bulk_work_schedules(client, test_db):
     }
 
     register_response = client.post("/api/v1/auth/register", json=register_data)
-    professional_id = register_response.json()["professional_id"]
+    professional_id = register_response.json()["user"]["id"]
 
     login_response = client.post("/api/v1/auth/login", json={
         "email": "dono@salaoteste.com",
         "password": "senha12345678"
     })
 
-    token = login_response.json()["access_token"]
+    token = login_response.cookies["access_token"]
     headers = {"Authorization": f"Bearer {token}"}
 
     # ============================================
@@ -261,7 +261,7 @@ def test_create_schedule_invalid_end_time(client, test_db):
         "password": "senha12345678"
     })
 
-    token = login_response.json()["access_token"]
+    token = login_response.cookies["access_token"]
     headers = {"Authorization": f"Bearer {token}"}
 
     # ============================================
@@ -318,7 +318,7 @@ def test_create_duplicate_schedule_same_day(client, test_db):
         "password": "senha12345678"
     })
 
-    token = login_response.json()["access_token"]
+    token = login_response.cookies["access_token"]
     headers = {"Authorization": f"Bearer {token}"}
 
     # ============================================
@@ -385,7 +385,7 @@ def test_create_schedule_invalid_day_of_week(client, test_db):
         "password": "senha12345678"
     })
 
-    token = login_response.json()["access_token"]
+    token = login_response.cookies["access_token"]
     headers = {"Authorization": f"Bearer {token}"}
 
     # ============================================
@@ -473,8 +473,8 @@ def test_professional_can_only_see_own_schedules(client, test_db):
         "password": "senha12345678"
     })
 
-    token_a = login_a.json()["access_token"]
-    prof_a_id = register_a.json()["professional_id"]
+    token_a = login_a.cookies["access_token"]
+    prof_a_id = register_a.json()["user"]["id"]
     headers_a = {"Authorization": f"Bearer {token_a}"}
 
     # ============================================
@@ -497,8 +497,8 @@ def test_professional_can_only_see_own_schedules(client, test_db):
         "password": "senha12345678"
     })
 
-    token_b = login_b.json()["access_token"]
-    prof_b_id = register_b.json()["professional_id"]
+    token_b = login_b.cookies["access_token"]
+    prof_b_id = register_b.json()["user"]["id"]
     headers_b = {"Authorization": f"Bearer {token_b}"}
 
     # ============================================
@@ -594,7 +594,7 @@ def test_create_work_schedule_invalidates_cache(client, test_db):
 
     register_response = client.post("/api/v1/auth/register", json=register_data)
     assert register_response.status_code == status.HTTP_201_CREATED
-    professional_id = register_response.json()["professional_id"]
+    professional_id = register_response.json()["user"]["id"]
 
     # Buscar salon_id do professional
     professional = test_db.query(Professional).filter(
@@ -609,7 +609,7 @@ def test_create_work_schedule_invalidates_cache(client, test_db):
 
     login_response = client.post("/api/v1/auth/login", json=login_data)
     assert login_response.status_code == status.HTTP_200_OK
-    token = login_response.json()["access_token"]
+    token = login_response.cookies["access_token"]
 
     headers = {"Authorization": f"Bearer {token}"}
 
@@ -671,7 +671,7 @@ def test_update_work_schedule_invalidates_cache(client, test_db):
 
     register_response = client.post("/api/v1/auth/register", json=register_data)
     assert register_response.status_code == status.HTTP_201_CREATED
-    professional_id = register_response.json()["professional_id"]
+    professional_id = register_response.json()["user"]["id"]
 
     # Buscar salon_id do professional
     professional = test_db.query(Professional).filter(
@@ -686,7 +686,7 @@ def test_update_work_schedule_invalidates_cache(client, test_db):
 
     login_response = client.post("/api/v1/auth/login", json=login_data)
     assert login_response.status_code == status.HTTP_200_OK
-    token = login_response.json()["access_token"]
+    token = login_response.cookies["access_token"]
 
     headers = {"Authorization": f"Bearer {token}"}
 
@@ -763,7 +763,7 @@ def test_delete_work_schedule_invalidates_cache(client, test_db):
 
     register_response = client.post("/api/v1/auth/register", json=register_data)
     assert register_response.status_code == status.HTTP_201_CREATED
-    professional_id = register_response.json()["professional_id"]
+    professional_id = register_response.json()["user"]["id"]
 
     # Buscar salon_id do professional
     professional = test_db.query(Professional).filter(
@@ -778,7 +778,7 @@ def test_delete_work_schedule_invalidates_cache(client, test_db):
 
     login_response = client.post("/api/v1/auth/login", json=login_data)
     assert login_response.status_code == status.HTTP_200_OK
-    token = login_response.json()["access_token"]
+    token = login_response.cookies["access_token"]
 
     headers = {"Authorization": f"Bearer {token}"}
 

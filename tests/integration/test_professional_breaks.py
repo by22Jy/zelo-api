@@ -59,9 +59,9 @@ def auth_salon_and_professional(client, test_db):
     login_response = client.post("/api/v1/auth/login", json=login_data)
     assert login_response.status_code == status.HTTP_200_OK
 
-    token = login_response.json()["access_token"]
-    professional_id = register_response.json()["professional_id"]
-    salon_id = register_response.json()["salon_id"]
+    token = login_response.cookies["access_token"]
+    professional_id = register_response.json()["user"]["id"]
+    salon_id = register_response.json()["user"]["salon_id"]
 
     # Atualizar salão para permitir breaks customizados
     salon = test_db.query(Salon).filter(Salon.id == salon_id).first()
@@ -633,8 +633,8 @@ def test_cannot_create_without_salon_permission(client, test_db):
     register_response = client.post("/api/v1/auth/register", json=register_data)
     assert register_response.status_code == status.HTTP_201_CREATED
 
-    salon_id = register_response.json()["salon_id"]
-    owner_id = register_response.json()["professional_id"]
+    salon_id = register_response.json()["user"]["salon_id"]
+    owner_id = register_response.json()["user"]["id"]
 
     # Configurar salão para NÃO permitir breaks
     salon = test_db.query(Salon).filter(Salon.id == salon_id).first()
@@ -648,7 +648,7 @@ def test_cannot_create_without_salon_permission(client, test_db):
     }
 
     login_response = client.post("/api/v1/auth/login", json=login_data)
-    owner_token = login_response.json()["access_token"]
+    owner_token = login_response.cookies["access_token"]
     owner_headers = {"Authorization": f"Bearer {owner_token}"}
 
     # Criar profissional PROFESSIONAL (não owner)
@@ -673,7 +673,7 @@ def test_cannot_create_without_salon_permission(client, test_db):
     }
 
     prof_login_response = client.post("/api/v1/auth/login", json=prof_login_data)
-    prof_token = prof_login_response.json()["access_token"]
+    prof_token = prof_login_response.cookies["access_token"]
     prof_headers = {"Authorization": f"Bearer {prof_token}"}
 
     # Tentar criar break (deve falhar)
@@ -722,7 +722,7 @@ def test_cannot_update_others_break(
     }
 
     register_response = client.post("/api/v1/auth/register", json=register_data)
-    salon_id = register_response.json()["salon_id"]
+    salon_id = register_response.json()["user"]["salon_id"]
 
     # Configurar salão para permitir breaks
     salon = test_db.query(Salon).filter(Salon.id == salon_id).first()
@@ -734,7 +734,7 @@ def test_cannot_update_others_break(
         "email": "owner@multprof.com",
         "password": "senha12345678"
     })
-    owner_token = login_response.json()["access_token"]
+    owner_token = login_response.cookies["access_token"]
     owner_headers = {"Authorization": f"Bearer {owner_token}"}
 
     # Criar professional_1
@@ -765,7 +765,7 @@ def test_cannot_update_others_break(
         "email": "prof1@multprof.com",
         "password": "senha12345678"
     })
-    prof1_token = prof1_login.json()["access_token"]
+    prof1_token = prof1_login.cookies["access_token"]
     prof1_headers = {"Authorization": f"Bearer {prof1_token}"}
 
     # Professional_1 cria um break
@@ -786,7 +786,7 @@ def test_cannot_update_others_break(
         "email": "prof2@multprof.com",
         "password": "senha12345678"
     })
-    prof2_token = prof2_login.json()["access_token"]
+    prof2_token = prof2_login.cookies["access_token"]
     prof2_headers = {"Authorization": f"Bearer {prof2_token}"}
 
     # Professional_2 tenta atualizar break de Professional_1 (deve falhar)
@@ -1133,7 +1133,7 @@ def test_list_breaks_filters_by_professional(
     }
 
     register_response = client.post("/api/v1/auth/register", json=register_data)
-    salon_id = register_response.json()["salon_id"]
+    salon_id = register_response.json()["user"]["salon_id"]
 
     # Configurar salão
     from app.models.salon import Salon
@@ -1146,7 +1146,7 @@ def test_list_breaks_filters_by_professional(
         "email": "owner@multibreaks.com",
         "password": "senha12345678"
     })
-    owner_token = owner_login.json()["access_token"]
+    owner_token = owner_login.cookies["access_token"]
     owner_headers = {"Authorization": f"Bearer {owner_token}"}
 
     # Criar professional 1
@@ -1178,7 +1178,7 @@ def test_list_breaks_filters_by_professional(
         "email": "prof1@multibreaks.com",
         "password": "senha12345678"
     })
-    prof1_token = prof1_login.json()["access_token"]
+    prof1_token = prof1_login.cookies["access_token"]
     prof1_headers = {"Authorization": f"Bearer {prof1_token}"}
 
     # Login como prof2
@@ -1186,7 +1186,7 @@ def test_list_breaks_filters_by_professional(
         "email": "prof2@multibreaks.com",
         "password": "senha12345678"
     })
-    prof2_token = prof2_login.json()["access_token"]
+    prof2_token = prof2_login.cookies["access_token"]
     prof2_headers = {"Authorization": f"Bearer {prof2_token}"}
 
     # Prof1 cria 2 breaks usando a API

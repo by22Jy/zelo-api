@@ -47,12 +47,11 @@ def create_salon_and_login(client, owner_email, owner_name, salon_name, salon_ad
     assert login_response.status_code == status.HTTP_200_OK
 
     register_json = register_response.json()
-    login_json = login_response.json()
 
     return {
-        "token": login_json["access_token"],
-        "salon_id": register_json["salon_id"],
-        "owner_id": register_json["professional_id"]
+        "token": login_response.cookies["access_token"],
+        "salon_id": register_json["user"]["salon_id"],
+        "owner_id": register_json["user"]["id"]
     }
 
 
