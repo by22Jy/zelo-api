@@ -12,7 +12,9 @@ from fastapi import APIRouter, Depends, Request, status
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.database import get_db
+from app.core.rate_limit import limiter
 from app.schemas.auth import (
     RegisterRequest,
     RegisterResponse,
@@ -74,7 +76,8 @@ def _create_auth_response(
 
 
 @router.post("/register", status_code=status.HTTP_201_CREATED)
-def register(data: RegisterRequest, db: Session = Depends(get_db)):
+@limiter.limit(settings.RATE_LIMIT_LOGIN)
+def register(request: Request, data: RegisterRequest, db: Session = Depends(get_db)):
     """
     Registra novo salão + profissional OWNER.
 
@@ -89,7 +92,8 @@ def register(data: RegisterRequest, db: Session = Depends(get_db)):
 
 
 @router.post("/login")
-def login(data: LoginRequest, db: Session = Depends(get_db)):
+@limiter.limit(settings.RATE_LIMIT_LOGIN)
+def login(request: Request, data: LoginRequest, db: Session = Depends(get_db)):
     """
     Faz login com email e senha.
 
@@ -122,7 +126,9 @@ def login(data: LoginRequest, db: Session = Depends(get_db)):
 
 
 @router.post("/login/select-salon")
+@limiter.limit(settings.RATE_LIMIT_LOGIN)
 def login_select_salon(
+    request: Request,
     data: SelectSalonRequest,
     db: Session = Depends(get_db)
 ):
@@ -146,6 +152,7 @@ def login_select_salon(
 
 
 @router.post("/logout")
+@limiter.limit(settings.RATE_LIMIT_AUTHENTICATED)
 def logout(request: Request, db: Session = Depends(get_db)):
     """
     Faz logout: revoga refresh token no DB e limpa cookies.
@@ -162,6 +169,7 @@ def logout(request: Request, db: Session = Depends(get_db)):
 
 
 @router.post("/refresh")
+@limiter.limit(settings.RATE_LIMIT_LOGIN)
 def refresh(request: Request, db: Session = Depends(get_db)):
     """
     Renova o access token usando o refresh token do cookie.
@@ -199,7 +207,9 @@ def refresh(request: Request, db: Session = Depends(get_db)):
 
 
 @router.get("/me")
+@limiter.limit(settings.RATE_LIMIT_AUTHENTICATED)
 def get_me(
+    request: Request,
     current_professional: Professional = Depends(get_current_professional)
 ):
     """

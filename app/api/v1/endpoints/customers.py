@@ -1,10 +1,12 @@
 # app/api/v1/endpoints/customer.py
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Request, status
 from sqlalchemy.orm import Session
 from typing import List
 
+from app.core.config import settings
 from app.core.database import get_db
+from app.core.rate_limit import limiter
 from app.dependencies.auth import get_current_active_admin_or_owner, get_current_professional
 from app.models import Professional
 from app.schemas.customer import (
@@ -21,7 +23,9 @@ router = APIRouter(prefix="/customers", tags=["Clientes"])
 
 
 @router.post("/", response_model=CustomerResponse, status_code=status.HTTP_201_CREATED)
+@limiter.limit(settings.RATE_LIMIT_AUTHENTICATED)
 def create_customer(
+    request: Request,
     data: CustomerCreate,
     current_user: Professional = Depends(get_current_professional),
     db: Session = Depends(get_db)
@@ -44,7 +48,9 @@ def create_customer(
 
 
 @router.get("/", response_model=List[CustomerSimple])
+@limiter.limit(settings.RATE_LIMIT_AUTHENTICATED)
 def get_customers(
+    request: Request,
     include_inactive: bool = False,
     current_user: Professional = Depends(get_current_professional),
     db: Session = Depends(get_db)
@@ -63,7 +69,9 @@ def get_customers(
 
 
 @router.get("/{customer_id}", response_model=CustomerResponse)
+@limiter.limit(settings.RATE_LIMIT_AUTHENTICATED)
 def get_customer(
+    request: Request,
     customer_id: int,
     current_user: Professional = Depends(get_current_professional),
     db: Session = Depends(get_db)
@@ -80,7 +88,9 @@ def get_customer(
 
 
 @router.get("/{customer_id}/details", response_model=CustomerWithRelationships)
+@limiter.limit(settings.RATE_LIMIT_AUTHENTICATED)
 def get_customer_with_relationships(
+    request: Request,
     customer_id: int,
     current_user: Professional = Depends(get_current_professional),
     db: Session = Depends(get_db)
@@ -97,12 +107,14 @@ def get_customer_with_relationships(
 
 
 @router.put("/{customer_id}", response_model=CustomerResponse)
+@limiter.limit(settings.RATE_LIMIT_AUTHENTICATED)
 def update_customer(
+    request: Request,
     customer_id: int,
     data: CustomerUpdate,
     current_user: Professional = Depends(get_current_professional),
     db: Session = Depends(get_db)
-): 
+):
     """
     Atualiza dados de um cliente.
     
@@ -124,7 +136,9 @@ def update_customer(
 
 
 @router.patch("/{customer_id}/deactivate", response_model=CustomerResponse)
+@limiter.limit(settings.RATE_LIMIT_AUTHENTICATED)
 def deactivate_customer(
+    request: Request,
     customer_id: int,
     current_user: Professional = Depends(get_current_active_admin_or_owner),
     db: Session = Depends(get_db)
@@ -143,7 +157,9 @@ def deactivate_customer(
 
 
 @router.patch("/{customer_id}/reactivate", response_model=CustomerResponse)
+@limiter.limit(settings.RATE_LIMIT_AUTHENTICATED)
 def reactivate_customer(
+    request: Request,
     customer_id: int,
     current_user: Professional = Depends(get_current_active_admin_or_owner),
     db: Session = Depends(get_db)
@@ -162,7 +178,9 @@ def reactivate_customer(
 
 
 @router.get("/phone/{phone}", response_model=CustomerResponse)
+@limiter.limit(settings.RATE_LIMIT_AUTHENTICATED)
 def get_customer_by_phone(
+    request: Request,
     phone: str,
     current_user: Professional = Depends(get_current_professional),
     db: Session = Depends(get_db)

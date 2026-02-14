@@ -18,6 +18,7 @@ dependencies = [
     "python-jose[cryptography]>=3.5.0",
     "sqlalchemy[asyncio]>=2.0.43",
     "unidecode>=1.4.0",
+    "slowapi>=0.1.9",
 ]
 
 [tool.uv]

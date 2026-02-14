@@ -5,10 +5,12 @@
 Endpoints de salões.
 """
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Request, status
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.database import get_db
+from app.core.rate_limit import limiter
 from app.models import Professional
 from app.schemas.salon import SalonResponse, SalonUpdate, SalonWithProfessionals
 from app.services import SalonService
@@ -21,7 +23,9 @@ router = APIRouter(prefix="/salons", tags=["Salões"])
 
 
 @router.get("/my-salon", response_model=SalonResponse)
+@limiter.limit(settings.RATE_LIMIT_AUTHENTICATED)
 def get_my_salon(
+    request: Request,
     current_professional: Professional = Depends(get_current_professional)
 ):
     """
@@ -31,7 +35,9 @@ def get_my_salon(
 
 
 @router.get("/my-salon/with-professionals", response_model=SalonWithProfessionals)
+@limiter.limit(settings.RATE_LIMIT_AUTHENTICATED)
 def get_my_salon_with_team(
+    request: Request,
     current_professional: Professional = Depends(get_current_professional),
     db: Session = Depends(get_db)
 ):
@@ -47,7 +53,9 @@ def get_my_salon_with_team(
 
 
 @router.put("/my-salon", response_model=SalonResponse)
+@limiter.limit(settings.RATE_LIMIT_AUTHENTICATED)
 def update_my_salon(
+    request: Request,
     data: SalonUpdate,
     current_user: Professional = Depends(get_current_active_owner),
     db: Session = Depends(get_db)
@@ -94,7 +102,9 @@ def update_my_salon(
 
 
 @router.post("/my-salon/deactivate", status_code=status.HTTP_204_NO_CONTENT)
+@limiter.limit(settings.RATE_LIMIT_AUTHENTICATED)
 def deactivate_my_salon(
+    request: Request,
     current_user: Professional = Depends(get_current_active_owner),
     db: Session = Depends(get_db)
 ):
@@ -109,7 +119,9 @@ def deactivate_my_salon(
 
 
 @router.post("/my-salon/reactivate", status_code=status.HTTP_204_NO_CONTENT)
+@limiter.limit(settings.RATE_LIMIT_AUTHENTICATED)
 def reactivate_my_salon(
+    request: Request,
     current_user: Professional = Depends(get_current_active_owner),
     db: Session = Depends(get_db)
 ):

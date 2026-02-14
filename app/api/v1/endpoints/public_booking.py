@@ -15,7 +15,7 @@ Rotas:
 - POST /public/salon/{slug}/appointments - Criar agendamento
 """
 import logging
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -32,6 +32,8 @@ from app.schemas.appointment import (
     CheckCustomerRequest,
     CheckCustomerResponse
 )
+from app.core.config import settings
+from app.core.rate_limit import limiter
 from app.services.appointment_service import AppointmentService
 from app.services.availability_service import AvailabilityService
 
@@ -92,7 +94,9 @@ def get_salon_by_slug_or_fail(db: Session, slug: str) -> Salon:
     - Configuração de escolha de profissional
     """
 )
+@limiter.limit(settings.RATE_LIMIT_PUBLIC)
 def get_public_salon_info(
+    request: Request,
     slug: str,
     db: Session = Depends(get_db)
 ):
@@ -153,7 +157,9 @@ def get_public_salon_info(
     - Apenas profissionais ativos que prestam o serviço
     """
 )
+@limiter.limit(settings.RATE_LIMIT_PUBLIC)
 def get_professionals_for_service(
+    request: Request,
     slug: str,
     service_id: int,
     db: Session = Depends(get_db)
@@ -237,7 +243,9 @@ def get_professionals_for_service(
     - Cache pode ser implementado no futuro
     """
 )
+@limiter.limit(settings.RATE_LIMIT_PUBLIC)
 def calculate_availability(
+    request: Request,
     slug: str,
     data: AvailabilityRequest,
     db: Session = Depends(get_db)
@@ -305,7 +313,9 @@ def calculate_availability(
     **Busca por:** Telefone (unique constraint)
     """
 )
+@limiter.limit(settings.RATE_LIMIT_PUBLIC)
 def check_customer_exists(
+    request: Request,
     slug: str,
     data: CheckCustomerRequest,
     db: Session = Depends(get_db)
@@ -419,7 +429,9 @@ def check_customer_exists(
         }
     }
 )
+@limiter.limit(settings.RATE_LIMIT_PUBLIC)
 def create_public_appointment(
+    request: Request,
     slug: str,
     data: PublicAppointmentCreate,
     db: Session = Depends(get_db)

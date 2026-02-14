@@ -5,7 +5,7 @@
 Endpoints de health check e monitoramento.
 """
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Request, status
 from sqlalchemy.orm import Session
 from sqlalchemy import text
 from datetime import datetime
@@ -13,6 +13,7 @@ import logging
 
 from app.core.database import get_db
 from app.core.cache import cache
+from app.core.rate_limit import limiter
 
 router = APIRouter(prefix="/health", tags=["Health"])
 
@@ -24,10 +25,11 @@ logger = logging.getLogger(__name__)
     summary="Health check básico",
     description="Verifica se a API está online"
 )
-def health_check():
+@limiter.exempt
+def health_check(request: Request):
     """
     Health check básico.
-    
+
     Retorna 200 se API está respondendo.
     """
     return {
@@ -42,7 +44,8 @@ def health_check():
     summary="Health check detalhado",
     description="Verifica saúde de todos componentes"
 )
-def detailed_health_check(db: Session = Depends(get_db)):
+@limiter.exempt
+def detailed_health_check(request: Request, db: Session = Depends(get_db)):
     """
     Health check detalhado.
     

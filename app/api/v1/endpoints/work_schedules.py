@@ -5,7 +5,7 @@ Endpoints para gerenciamento de horários de trabalho (WorkSchedule).
 Rotas para criar, listar, atualizar e deletar horários de profissionais.
 """
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Request, status
 from sqlalchemy.orm import Session
 from typing import List
 
@@ -22,9 +22,11 @@ from app.schemas.work_schedule import (
 )
 from app.services.work_schedule_service import WorkScheduleService
 from app.core.exceptions import (
-    InsufficientPermissionsException, 
+    InsufficientPermissionsException,
     WorkScheduleNotFoundException,
 )
+from app.core.config import settings
+from app.core.rate_limit import limiter
 
 
 router = APIRouter(prefix="/work-schedules", tags=["Horários de Trabalho"])
@@ -39,7 +41,9 @@ router = APIRouter(prefix="/work-schedules", tags=["Horários de Trabalho"])
     summary="Criar horário de trabalho",
     description="Cria um novo horário de trabalho para o profissional autenticado"
 )
+@limiter.limit(settings.RATE_LIMIT_AUTHENTICATED)
 def create_work_schedule(
+    request: Request,
     data: WorkScheduleCreate,
     db: Session = Depends(get_db),
     current_user: Professional = Depends(get_current_professional)
@@ -75,7 +79,9 @@ def create_work_schedule(
     summary="Criar múltiplos horários",
     description="Cria vários horários de uma vez (útil para definir a semana completa)"
 )
+@limiter.limit(settings.RATE_LIMIT_AUTHENTICATED)
 def create_bulk_work_schedules(
+    request: Request,
     data: WorkScheduleBulkCreate,
     db: Session = Depends(get_db),
     current_user: Professional = Depends(get_current_professional)
@@ -106,7 +112,9 @@ def create_bulk_work_schedules(
     summary="Listar meus horários",
     description="Lista todos os horários de trabalho do profissional autenticado"
 )
+@limiter.limit(settings.RATE_LIMIT_AUTHENTICATED)
 def list_my_work_schedules(
+    request: Request,
     db: Session = Depends(get_db),
     current_user: Professional = Depends(get_current_professional)
 ):
@@ -128,7 +136,9 @@ def list_my_work_schedules(
     summary="Visualizar semana completa",
     description="Retorna todos os horários organizados em formato de semana"
 )
+@limiter.limit(settings.RATE_LIMIT_AUTHENTICATED)
 def get_my_week_schedule(
+    request: Request,
     db: Session = Depends(get_db),
     current_user: Professional = Depends(get_current_professional)
 ):
@@ -153,7 +163,9 @@ def get_my_week_schedule(
     summary="Buscar horário de um dia específico",
     description="Retorna o horário de trabalho de um dia da semana específico"
 )
+@limiter.limit(settings.RATE_LIMIT_AUTHENTICATED)
 def get_schedule_by_day(
+    request: Request,
     day_of_week: int,
     db: Session = Depends(get_db),
     current_user: Professional = Depends(get_current_professional)
@@ -182,7 +194,9 @@ def get_schedule_by_day(
     summary="Resumo da semana",
     description="Retorna resumo formatado de todos os horários da semana"
 )
+@limiter.limit(settings.RATE_LIMIT_AUTHENTICATED)
 def get_week_summary(
+    request: Request,
     db: Session = Depends(get_db),
     current_user: Professional = Depends(get_current_professional)
 ):
@@ -209,7 +223,9 @@ def get_week_summary(
 "/me/available-slots/{day_of_week}",
 summary="Horários disponíveis do dia",
 description="Retorna lista de slots disponíveis para agendamento")
+@limiter.limit(settings.RATE_LIMIT_AUTHENTICATED)
 def get_available_slots(
+    request: Request,
     day_of_week: int,
     slot_duration: int = 30,
     db: Session = Depends(get_db),
@@ -254,7 +270,9 @@ response_model=List[WorkScheduleResponse],
 summary="Listar horários de outro profissional",
 description="Lista horários de trabalho de outro profissional do mesmo salão"
 )
+@limiter.limit(settings.RATE_LIMIT_AUTHENTICATED)
 def list_professional_schedules(
+    request: Request,
     professional_id: int,
     db: Session = Depends(get_db),
     current_user: Professional = Depends(get_current_professional)
@@ -294,7 +312,9 @@ def list_professional_schedules(
     summary="Atualizar horário",
     description="Atualiza um horário de trabalho existente"
 )
+@limiter.limit(settings.RATE_LIMIT_AUTHENTICATED)
 def update_work_schedule(
+    request: Request,
     schedule_id: int,
     data: WorkScheduleUpdate,
     db: Session = Depends(get_db),
@@ -320,7 +340,9 @@ def update_work_schedule(
     summary="Ativar/desativar dia",
     description="Alterna disponibilidade de um dia específico"
 )
+@limiter.limit(settings.RATE_LIMIT_AUTHENTICATED)
 def toggle_schedule_availability(
+    request: Request,
     schedule_id: int,
     db: Session = Depends(get_db),
     current_user: Professional = Depends(get_current_professional)
@@ -350,7 +372,9 @@ def toggle_schedule_availability(
     summary="Deletar horário",
     description="Remove um horário de trabalho"
 )
+@limiter.limit(settings.RATE_LIMIT_AUTHENTICATED)
 def delete_work_schedule(
+    request: Request,
     schedule_id: int,
     db: Session = Depends(get_db),
     current_user: Professional = Depends(get_current_professional)
@@ -375,7 +399,9 @@ def delete_work_schedule(
     summary="Deletar todos os horários",
     description="Remove todos os horários de trabalho do profissional"
 )
+@limiter.limit(settings.RATE_LIMIT_AUTHENTICATED)
 def delete_all_my_schedules(
+    request: Request,
     db: Session = Depends(get_db),
     current_user: Professional = Depends(get_current_professional)
 ):
@@ -400,7 +426,9 @@ def delete_all_my_schedules(
     summary="[ADMIN] Criar horário para profissional",
     description="Permite OWNER/ADMIN criar horário para outro profissional"
 )
+@limiter.limit(settings.RATE_LIMIT_AUTHENTICATED)
 def admin_create_schedule(
+    request: Request,
     professional_id: int,
     data: WorkScheduleCreate,
     db: Session = Depends(get_db),
@@ -439,7 +467,9 @@ def admin_create_schedule(
     summary="[ADMIN] Deletar todos os horários de um profissional",
     description="Permite OWNER/ADMIN deletar todos os horários de outro profissional"
 )
+@limiter.limit(settings.RATE_LIMIT_AUTHENTICATED)
 def admin_delete_all_schedules(
+    request: Request,
     professional_id: int,
     db: Session = Depends(get_db),
     current_user: Professional = Depends(get_current_professional)
