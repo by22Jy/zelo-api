@@ -9,7 +9,7 @@ Contém toda a lógica de negócio relacionada a profissionais.
 
 from psycopg2 import IntegrityError
 from sqlalchemy.orm import Session
-from typing import Optional, List
+from typing import Optional, List, Dict
 
 from app.models import Professional, ProfessionalRole
 from app.schemas.professional import ProfessionalCreate, ProfessionalUpdate
@@ -102,29 +102,41 @@ class ProfessionalService:
 
     @staticmethod
     def get_professionals_by_salon(
-        db: Session, 
+        db: Session,
         salon_id: int,
-        include_inactive: bool = False
-    ) -> List[Professional]:
+        include_inactive: bool = False,
+        page: int = 1,
+        page_size: int = 20
+    ) -> Dict:
         """
-        Lista profissionais de um salão.
-        
+        Lista profissionais de um salão com paginação.
+
         Args:
             db: Sessão do banco
             salon_id: ID do salão
             include_inactive: Se True, inclui profissionais inativos
-            
+            page: Página atual (1-indexed)
+            page_size: Itens por página
+
         Returns:
-            Lista de profissionais
+            Dict com total e lista de profissionais
         """
         query = db.query(Professional).filter(
             Professional.salon_id == salon_id
         )
-        
+
         if not include_inactive:
             query = query.filter(Professional.is_active)
-        
-        return query.all()
+
+        total = query.count()
+
+        offset = (page - 1) * page_size
+        items = query.limit(page_size).offset(offset).all()
+
+        return {
+            "total": total,
+            "items": items
+        }
 
     @staticmethod
     def get_professional_by_email_and_salon(

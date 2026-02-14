@@ -5,9 +5,8 @@
 Endpoints de profissionais.
 """
 
-from fastapi import APIRouter, Depends, Request, status
+from fastapi import APIRouter, Depends, Query, Request, status
 from sqlalchemy.orm import Session
-from typing import List
 
 from app.core.config import settings
 from app.core.database import get_db
@@ -19,6 +18,7 @@ from app.schemas.professional import (
     ProfessionalResponse,
     ProfessionalSimple
 )
+from app.schemas.pagination import PaginatedResponse, build_paginated_response
 from app.services import ProfessionalService
 from app.dependencies.auth import (
     get_current_professional,
@@ -64,28 +64,39 @@ def update_my_profile(
     return professional
 
 
-@router.get("/", response_model=List[ProfessionalSimple])
+@router.get("/", response_model=PaginatedResponse[ProfessionalSimple])
 @limiter.limit(settings.RATE_LIMIT_AUTHENTICATED)
 def list_professionals(
     request: Request,
     include_inactive: bool = False,
+    page: int = Query(1, ge=1, description="Página"),
+    page_size: int = Query(20, ge=1, le=100, description="Itens por página"),
     current_professional: Professional = Depends(get_current_professional),
     db: Session = Depends(get_db)
 ):
     """
-    Lista profissionais do salão.
-    
+    Lista profissionais do salão com paginação.
+
     Query params:
     - include_inactive: Se True, inclui profissionais inativos
+    - page: Número da página (padrão 1)
+    - page_size: Itens por página (padrão 20, máximo 100)
     """
-    
-    professionals = ProfessionalService.get_professionals_by_salon(
+
+    result = ProfessionalService.get_professionals_by_salon(
         db,
         current_professional.salon_id,
-        include_inactive=include_inactive
+        include_inactive=include_inactive,
+        page=page,
+        page_size=page_size
     )
-    
-    return professionals
+
+    return build_paginated_response(
+        items=result["items"],
+        total=result["total"],
+        page=page,
+        page_size=page_size
+    )
 
 
 @router.post("/", response_model=ProfessionalResponse, status_code=status.HTTP_201_CREATED)

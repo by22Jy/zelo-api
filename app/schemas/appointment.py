@@ -536,23 +536,6 @@ class AppointmentSimple(BaseModel):
     )
 
 
-class AppointmentListResponse(BaseModel):
-    """
-    Response para listagem de agendamentos com paginação.
-    """
-    total: int
-    appointments: list[AppointmentResponse]
-    
-    model_config = ConfigDict(
-        json_schema_extra={
-            "example": {
-                "total": 15,
-                "appointments": [
-                    # ... lista de AppointmentResponse
-                ]
-            }
-        }
-    )
 
 
 # ============================================

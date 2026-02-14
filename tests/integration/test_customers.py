@@ -800,7 +800,7 @@ def test_create_customer_duplicate_phone(client, test_db):
 
 
 def test_list_customers(client, test_db):
-    """GET /customers - lista apenas ativos."""
+    """GET /customers - lista apenas ativos com formato paginado."""
     auth = _setup_auth(client)
     h = auth["headers"]
 
@@ -809,7 +809,11 @@ def test_list_customers(client, test_db):
 
     resp = client.get("/api/v1/customers/", headers=h)
     assert resp.status_code == status.HTTP_200_OK
-    assert len(resp.json()) == 2
+    data = resp.json()
+    assert "data" in data
+    assert "metadata" in data
+    assert len(data["data"]) == 2
+    assert data["metadata"]["total"] == 2
 
 
 def test_list_customers_include_inactive(client, test_db):
@@ -823,16 +827,16 @@ def test_list_customers_include_inactive(client, test_db):
 
     # Desativar segundo
     resp_list = client.get("/api/v1/customers/", headers=h)
-    second_id = [c for c in resp_list.json() if c["name"] == "Will Deact"][0]["id"]
+    second_id = [c for c in resp_list.json()["data"] if c["name"] == "Will Deact"][0]["id"]
     client.patch(f"/api/v1/customers/{second_id}/deactivate", headers=h)
 
     # Sem filtro: apenas ativos
     resp_active = client.get("/api/v1/customers/", headers=h)
-    assert len(resp_active.json()) == 1
+    assert len(resp_active.json()["data"]) == 1
 
     # Com filtro: todos
     resp_all = client.get("/api/v1/customers/?include_inactive=true", headers=h)
-    assert len(resp_all.json()) == 2
+    assert len(resp_all.json()["data"]) == 2
 
 
 def test_get_customer_by_id(client, test_db):
@@ -926,3 +930,64 @@ def test_get_customer_by_phone_not_found(client, test_db):
     auth = _setup_auth(client)
     resp = client.get("/api/v1/customers/phone/(41) 90000-0000", headers=auth["headers"])
     assert resp.status_code == status.HTTP_404_NOT_FOUND
+
+
+# ============================================
+# TESTES DE PAGINAÇÃO
+# ============================================
+
+
+def test_list_customers_paginated_response_format(client, test_db):
+    """GET /customers retorna formato paginado { data, metadata }."""
+    auth = _setup_auth(client)
+    h = auth["headers"]
+
+    resp = client.get("/api/v1/customers/", headers=h)
+    assert resp.status_code == status.HTTP_200_OK
+    data = resp.json()
+
+    assert "data" in data
+    assert "metadata" in data
+    meta = data["metadata"]
+    assert meta["page"] == 1
+    assert meta["page_size"] == 20
+    assert "total" in meta
+    assert "total_pages" in meta
+
+
+def test_list_customers_page_size_max_validation(client, test_db):
+    """GET /customers?page_size=101 retorna 422."""
+    auth = _setup_auth(client)
+    resp = client.get("/api/v1/customers/?page_size=101", headers=auth["headers"])
+    assert resp.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
+
+
+def test_list_customers_pagination_pages(client, test_db):
+    """Paginação funcional: page 1 e page 2 retornam dados diferentes."""
+    auth = _setup_auth(client)
+    h = auth["headers"]
+
+    # Criar 3 clientes
+    for i in range(3):
+        client.post(
+            "/api/v1/customers/",
+            json={"name": f"Pag Test {i}", "phone": f"(41) 98000-{i:04d}"},
+            headers=h
+        )
+
+    # Página 1 com page_size=2
+    resp1 = client.get("/api/v1/customers/?page=1&page_size=2", headers=h)
+    data1 = resp1.json()
+    assert len(data1["data"]) == 2
+    assert data1["metadata"]["total"] == 3
+    assert data1["metadata"]["total_pages"] == 2
+
+    # Página 2 com page_size=2
+    resp2 = client.get("/api/v1/customers/?page=2&page_size=2", headers=h)
+    data2 = resp2.json()
+    assert len(data2["data"]) == 1
+
+    # IDs devem ser diferentes
+    ids1 = {c["id"] for c in data1["data"]}
+    ids2 = {c["id"] for c in data2["data"]}
+    assert ids1.isdisjoint(ids2)

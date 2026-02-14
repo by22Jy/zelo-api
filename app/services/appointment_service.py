@@ -512,12 +512,12 @@ class AppointmentService:
         professional_id: Optional[int] = None,
         customer_id: Optional[int] = None,
         status: Optional[AppointmentStatus] = None,
-        limit: int = 100,
-        offset: int = 0
+        page: int = 1,
+        page_size: int = 20
     ) -> Dict:
         """
-        Lista agendamentos com filtros.
-        
+        Lista agendamentos com filtros e paginação.
+
         Args:
             db: Sessão do banco
             salon_id: ID do salão
@@ -527,13 +527,13 @@ class AppointmentService:
             professional_id: Filtrar por profissional
             customer_id: Filtrar por cliente
             status: Filtrar por status
-            limit: Limite de resultados
-            offset: Offset para paginação
-            
+            page: Página atual (1-indexed)
+            page_size: Itens por página
+
         Returns:
             Dict com total e lista de appointments
         """
-        
+
         # Query base
         query = db.query(Appointment).options(
             joinedload(Appointment.customer),
@@ -542,38 +542,39 @@ class AppointmentService:
         ).filter(
             Appointment.salon_id == salon_id
         )
-        
+
         # Aplicar filtros
         if appointment_date:
             query = query.filter(Appointment.appointment_date == appointment_date)
-        
+
         if start_date:
             query = query.filter(Appointment.appointment_date >= start_date)
-        
+
         if end_date:
             query = query.filter(Appointment.appointment_date <= end_date)
-        
+
         if professional_id:
             query = query.filter(Appointment.professional_id == professional_id)
-        
+
         if customer_id:
             query = query.filter(Appointment.customer_id == customer_id)
-        
+
         if status:
             query = query.filter(Appointment.status == status)
-        
+
         # Contar total
         total = query.count()
-        
+
         # Ordenar e paginar
+        offset = (page - 1) * page_size
         appointments = query.order_by(
             Appointment.appointment_date.desc(),
             Appointment.appointment_time.desc()
-        ).limit(limit).offset(offset).all()
-        
+        ).limit(page_size).offset(offset).all()
+
         return {
             "total": total,
-            "appointments": appointments
+            "items": appointments
         }
     
     # ================================================

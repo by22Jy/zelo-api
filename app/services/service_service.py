@@ -3,7 +3,7 @@
 # ============================================
 
 from sqlalchemy.orm import Session
-from typing import Optional, List
+from typing import Optional, List, Dict
 from decimal import Decimal
 
 from app.models import Service, ProfessionalService
@@ -88,15 +88,25 @@ class ServiceService:
     def get_services_by_salon(
         db: Session,
         salon_id: int,
-        include_inactive: bool = False
-    ) -> List[Service]:
-        """Lista serviços do salão"""
+        include_inactive: bool = False,
+        page: int = 1,
+        page_size: int = 20
+    ) -> Dict:
+        """Lista serviços do salão com paginação."""
         query = db.query(Service).filter(Service.salon_id == salon_id)
-        
+
         if not include_inactive:
             query = query.filter(Service.is_active)
-        
-        return query.order_by(Service.name).all()
+
+        total = query.count()
+
+        offset = (page - 1) * page_size
+        items = query.order_by(Service.name).limit(page_size).offset(offset).all()
+
+        return {
+            "total": total,
+            "items": items
+        }
     
     @staticmethod
     def update_service(

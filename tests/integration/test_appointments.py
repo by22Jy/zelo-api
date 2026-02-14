@@ -3702,9 +3702,9 @@ def test_list_appointments_no_filters(client, test_db):
     resp = client.get("/api/v1/appointments", headers=setup["headers"])
     assert resp.status_code == status.HTTP_200_OK
     data = resp.json()
-    assert "total" in data
-    assert "appointments" in data
-    assert data["total"] >= 1
+    assert "data" in data
+    assert "metadata" in data
+    assert data["metadata"]["total"] >= 1
 
 
 def test_list_appointments_filter_by_date(client, test_db):
@@ -3724,7 +3724,7 @@ def test_list_appointments_filter_by_date(client, test_db):
 
     resp = client.get(f"/api/v1/appointments?appointment_date={target}", headers=setup["headers"])
     assert resp.status_code == status.HTTP_200_OK
-    for appt in resp.json()["appointments"]:
+    for appt in resp.json()["data"]:
         assert appt["appointment_date"] == target
 
 
@@ -3744,7 +3744,7 @@ def test_list_appointments_filter_by_status(client, test_db):
 
     resp = client.get("/api/v1/appointments?status=CONFIRMED", headers=setup["headers"])
     assert resp.status_code == status.HTTP_200_OK
-    for appt in resp.json()["appointments"]:
+    for appt in resp.json()["data"]:
         assert appt["status"] == "CONFIRMED"
 
 
@@ -3881,3 +3881,71 @@ def test_get_appointment_stats_permission_denied(client, test_db):
         headers=prof_headers
     )
     assert resp.status_code == status.HTTP_403_FORBIDDEN
+
+
+# ============================================
+# TESTES DE PAGINAÇÃO
+# ============================================
+
+
+def test_list_appointments_paginated_response_format(client, test_db):
+    """GET /appointments retorna formato paginado { data, metadata }."""
+    setup = create_appointment_setup(client, test_db)
+
+    resp = client.get("/api/v1/appointments", headers=setup["headers"])
+    assert resp.status_code == status.HTTP_200_OK
+    data = resp.json()
+
+    assert "data" in data
+    assert "metadata" in data
+    meta = data["metadata"]
+    assert "total" in meta
+    assert "page" in meta
+    assert "page_size" in meta
+    assert "total_pages" in meta
+    assert meta["page"] == 1
+    assert meta["page_size"] == 20
+
+
+def test_list_appointments_page_size_max_validation(client, test_db):
+    """GET /appointments?page_size=101 retorna 422."""
+    setup = create_appointment_setup(client, test_db)
+
+    resp = client.get("/api/v1/appointments?page_size=101", headers=setup["headers"])
+    assert resp.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
+
+
+def test_list_appointments_pagination_pages(client, test_db):
+    """Paginação funcional: page 1 e page 2 retornam dados diferentes."""
+    setup = create_appointment_setup(client, test_db)
+
+    # Criar 3 agendamentos com horários diferentes
+    for i, time_str in enumerate(["09:00:00", "10:00:00", "11:00:00"]):
+        client.post(
+            f"/api/v1/public/salon/{setup['salon_slug']}/appointments",
+            json={
+                "service_id": setup["service_id"],
+                "appointment_date": setup["target_date"].isoformat(),
+                "appointment_time": time_str,
+                "customer": {"name": f"Page Test {i}", "phone": f"(41) 97100-{i:04d}"}
+            }
+        )
+
+    # Página 1 com page_size=2
+    resp1 = client.get("/api/v1/appointments?page=1&page_size=2", headers=setup["headers"])
+    assert resp1.status_code == status.HTTP_200_OK
+    data1 = resp1.json()
+    assert len(data1["data"]) == 2
+    assert data1["metadata"]["total"] == 3
+    assert data1["metadata"]["total_pages"] == 2
+
+    # Página 2 com page_size=2
+    resp2 = client.get("/api/v1/appointments?page=2&page_size=2", headers=setup["headers"])
+    assert resp2.status_code == status.HTTP_200_OK
+    data2 = resp2.json()
+    assert len(data2["data"]) == 1
+
+    # IDs devem ser diferentes
+    ids1 = {a["id"] for a in data1["data"]}
+    ids2 = {a["id"] for a in data2["data"]}
+    assert ids1.isdisjoint(ids2)
