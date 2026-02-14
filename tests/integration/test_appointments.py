@@ -3678,3 +3678,206 @@ def test_register_no_show_without_notes(client, test_db):
     assert no_show_response.status_code == status.HTTP_200_OK
     assert no_show_response.json()["status"] == "NO_SHOW"
     assert no_show_response.json()["no_show_registered_at"] is not None
+
+
+# ================================================
+# CENÁRIO 4: LISTAGEM, STATS E PERMISSÕES
+# ================================================
+
+def test_list_appointments_no_filters(client, test_db):
+    """GET /appointments sem filtros retorna agendamentos do salão."""
+    setup = create_appointment_setup(client, test_db)
+
+    # Criar agendamento
+    client.post(
+        f"/api/v1/public/salon/{setup['salon_slug']}/appointments",
+        json={
+            "service_id": setup["service_id"],
+            "appointment_date": setup["target_date"].isoformat(),
+            "appointment_time": "10:00:00",
+            "customer": {"name": "List Test", "phone": "(41) 97000-0001"}
+        }
+    )
+
+    resp = client.get("/api/v1/appointments", headers=setup["headers"])
+    assert resp.status_code == status.HTTP_200_OK
+    data = resp.json()
+    assert "total" in data
+    assert "appointments" in data
+    assert data["total"] >= 1
+
+
+def test_list_appointments_filter_by_date(client, test_db):
+    """GET /appointments?appointment_date=... filtra por data."""
+    setup = create_appointment_setup(client, test_db)
+
+    target = setup["target_date"].isoformat()
+    client.post(
+        f"/api/v1/public/salon/{setup['salon_slug']}/appointments",
+        json={
+            "service_id": setup["service_id"],
+            "appointment_date": target,
+            "appointment_time": "10:00:00",
+            "customer": {"name": "Date Filter", "phone": "(41) 97000-0002"}
+        }
+    )
+
+    resp = client.get(f"/api/v1/appointments?appointment_date={target}", headers=setup["headers"])
+    assert resp.status_code == status.HTTP_200_OK
+    for appt in resp.json()["appointments"]:
+        assert appt["appointment_date"] == target
+
+
+def test_list_appointments_filter_by_status(client, test_db):
+    """GET /appointments?status=CONFIRMED filtra por status."""
+    setup = create_appointment_setup(client, test_db)
+
+    client.post(
+        f"/api/v1/public/salon/{setup['salon_slug']}/appointments",
+        json={
+            "service_id": setup["service_id"],
+            "appointment_date": setup["target_date"].isoformat(),
+            "appointment_time": "10:00:00",
+            "customer": {"name": "Status Filter", "phone": "(41) 97000-0003"}
+        }
+    )
+
+    resp = client.get("/api/v1/appointments?status=CONFIRMED", headers=setup["headers"])
+    assert resp.status_code == status.HTTP_200_OK
+    for appt in resp.json()["appointments"]:
+        assert appt["status"] == "CONFIRMED"
+
+
+def test_get_appointment_by_id(client, test_db):
+    """GET /appointments/{id} retorna detalhes."""
+    setup = create_appointment_setup(client, test_db)
+
+    create_resp = client.post(
+        f"/api/v1/public/salon/{setup['salon_slug']}/appointments",
+        json={
+            "service_id": setup["service_id"],
+            "appointment_date": setup["target_date"].isoformat(),
+            "appointment_time": "10:00:00",
+            "customer": {"name": "Get By ID", "phone": "(41) 97000-0004"}
+        }
+    )
+    appt_id = create_resp.json()["id"]
+
+    resp = client.get(f"/api/v1/appointments/{appt_id}", headers=setup["headers"])
+    assert resp.status_code == status.HTTP_200_OK
+    assert resp.json()["id"] == appt_id
+
+
+def test_get_appointment_not_found(client, test_db):
+    """GET /appointments/99999 retorna 404."""
+    setup = create_appointment_setup(client, test_db)
+    resp = client.get("/api/v1/appointments/99999", headers=setup["headers"])
+    assert resp.status_code == status.HTTP_404_NOT_FOUND
+
+
+def test_update_appointment_notes(client, test_db):
+    """PATCH /appointments/{id} atualiza notas."""
+    setup = create_appointment_setup(client, test_db)
+
+    create_resp = client.post(
+        f"/api/v1/public/salon/{setup['salon_slug']}/appointments",
+        json={
+            "service_id": setup["service_id"],
+            "appointment_date": setup["target_date"].isoformat(),
+            "appointment_time": "10:00:00",
+            "customer": {"name": "Update Notes", "phone": "(41) 97000-0005"}
+        }
+    )
+    appt_id = create_resp.json()["id"]
+
+    resp = client.patch(
+        f"/api/v1/appointments/{appt_id}",
+        json={"notes": "Observação adicionada"},
+        headers=setup["headers"]
+    )
+    assert resp.status_code == status.HTTP_200_OK
+    assert "Observação adicionada" in resp.json()["notes"]
+
+
+def test_update_appointment_not_found(client, test_db):
+    """PATCH /appointments/99999 retorna 404."""
+    setup = create_appointment_setup(client, test_db)
+    resp = client.patch(
+        "/api/v1/appointments/99999",
+        json={"notes": "X"},
+        headers=setup["headers"]
+    )
+    assert resp.status_code == status.HTTP_404_NOT_FOUND
+
+
+def test_cancel_appointment_not_found(client, test_db):
+    """POST /appointments/99999/cancel retorna 404."""
+    setup = create_appointment_setup(client, test_db)
+    resp = client.post(
+        "/api/v1/appointments/99999/cancel",
+        json={"cancellation_reason": "Teste"},
+        headers=setup["headers"]
+    )
+    assert resp.status_code == status.HTTP_404_NOT_FOUND
+
+
+def test_get_appointment_stats(client, test_db):
+    """GET /appointments/stats happy path."""
+    setup = create_appointment_setup(client, test_db)
+
+    from datetime import date, timedelta
+    start = (date.today() - timedelta(days=30)).isoformat()
+    end = (date.today() + timedelta(days=30)).isoformat()
+
+    resp = client.get(
+        f"/api/v1/appointments/stats?start_date={start}&end_date={end}",
+        headers=setup["headers"]
+    )
+    assert resp.status_code == status.HTTP_200_OK
+    data = resp.json()
+    assert "total" in data
+    assert "by_status" in data
+    assert "revenue" in data
+
+
+def test_get_appointment_stats_invalid_dates(client, test_db):
+    """GET /appointments/stats com end_date < start_date retorna 400."""
+    setup = create_appointment_setup(client, test_db)
+    resp = client.get(
+        "/api/v1/appointments/stats?start_date=2025-12-31&end_date=2025-01-01",
+        headers=setup["headers"]
+    )
+    assert resp.status_code == status.HTTP_400_BAD_REQUEST
+
+
+def test_get_appointment_stats_permission_denied(client, test_db):
+    """GET /appointments/stats por PROFESSIONAL retorna 403."""
+    setup = create_appointment_setup(client, test_db)
+
+    # Criar profissional com role PROFESSIONAL
+    from app.models import Professional, ProfessionalRole
+    from app.core.security import hash_password
+
+    prof = Professional(
+        salon_id=setup["salon_id"],
+        name="Prof Limited",
+        email="prof.limited.stats@test.com",
+        role=ProfessionalRole.PROFESSIONAL,
+        password_hash=hash_password("senha123"),
+        is_active=True
+    )
+    test_db.add(prof)
+    test_db.commit()
+
+    login_resp = client.post("/api/v1/auth/login", json={
+        "email": "prof.limited.stats@test.com",
+        "password": "senha123"
+    })
+    prof_token = login_resp.cookies["access_token"]
+    prof_headers = {"Authorization": f"Bearer {prof_token}"}
+
+    resp = client.get(
+        "/api/v1/appointments/stats?start_date=2025-01-01&end_date=2025-12-31",
+        headers=prof_headers
+    )
+    assert resp.status_code == status.HTTP_403_FORBIDDEN

@@ -308,19 +308,19 @@ class InvalidOperationException(SalonAPIException):
 # EXCEÇÕES DE WORK SCHEDULE
 # ============================================
 
-class WorkScheduleNotFoundException(BaseException):
+class WorkScheduleNotFoundException(SalonAPIException):
     """
     Exceção lançada quando um horário de trabalho não é encontrado.
-    
+
     Usage:
         raise WorkScheduleNotFoundException()
         raise WorkScheduleNotFoundException("Horário não encontrado para segunda-feira")
     """
     def __init__(self, message: str = "Horário de trabalho não encontrado"):
-        self.message = message
-        self.status_code = 404
-        self.error_code = "WORK_SCHEDULE_NOT_FOUND"
-        super().__init__(self.message)
+        super().__init__(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=message
+        )
 
 
 class DuplicateScheduleException(SalonAPIException):

@@ -818,3 +818,89 @@ def test_delete_work_schedule_invalidates_cache(client, test_db):
     # VERIFICAÇÃO: Cache foi invalidado
     # ============================================
     assert cache.get(cache_key) is None
+
+
+# ================================================
+# TESTES ADICIONAIS: ENDPOINTS
+# ================================================
+
+def _ws_setup(client):
+    """Helper: registra, loga, cria schedule segunda."""
+    import uuid
+    uid = str(uuid.uuid4())[:8]
+    email = f"ws-{uid}@test.com"
+    phone_digits = str(abs(hash(uid)))[:4].zfill(4)
+
+    reg = client.post("/api/v1/auth/register", json={
+        "email": email, "name": "WS Test",
+        "password": "senha12345678",
+        "salon_name": f"Salão WS {uid}",
+        "salon_address": "Rua WS, 1",
+        "salon_phone": f"(41) 96666-{phone_digits}"
+    })
+    assert reg.status_code == status.HTTP_201_CREATED
+
+    login = client.post("/api/v1/auth/login", json={
+        "email": email, "password": "senha12345678"
+    })
+    token = login.cookies["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # Criar schedule segunda-feira
+    sched = client.post("/api/v1/work-schedules/", json={
+        "day_of_week": 0, "start_time": "08:00", "end_time": "18:00", "is_available": True
+    }, headers=headers)
+    assert sched.status_code == status.HTTP_201_CREATED
+
+    return {
+        "headers": headers,
+        "schedule_id": sched.json()["id"],
+        "professional_id": reg.json()["user"]["id"],
+    }
+
+
+def test_get_schedule_by_day(client, test_db):
+    """GET /work-schedules/me/day/0 retorna schedule de segunda."""
+    setup = _ws_setup(client)
+    resp = client.get("/api/v1/work-schedules/me/day/0", headers=setup["headers"])
+    assert resp.status_code == status.HTTP_200_OK
+    assert resp.json()["day_of_week"] == 0
+
+
+def test_get_schedule_by_day_not_found(client, test_db):
+    """GET /work-schedules/me/day/6 sem schedule de domingo."""
+    setup = _ws_setup(client)
+    resp = client.get("/api/v1/work-schedules/me/day/6", headers=setup["headers"])
+    assert resp.status_code == 404
+
+
+def test_get_available_slots(client, test_db):
+    """GET /work-schedules/me/available-slots/0 retorna slots."""
+    setup = _ws_setup(client)
+    resp = client.get(
+        "/api/v1/work-schedules/me/available-slots/0?slot_duration=30",
+        headers=setup["headers"]
+    )
+    assert resp.status_code == status.HTTP_200_OK
+    data = resp.json()
+    assert "available_slots" in data
+    assert data["total_slots"] > 0
+
+
+def test_delete_specific_work_schedule(client, test_db):
+    """DELETE /work-schedules/{id} deleta schedule."""
+    setup = _ws_setup(client)
+    resp = client.delete(
+        f"/api/v1/work-schedules/{setup['schedule_id']}",
+        headers=setup["headers"]
+    )
+    assert resp.status_code == status.HTTP_204_NO_CONTENT
+
+
+def test_get_week_summary(client, test_db):
+    """GET /work-schedules/me/summary retorna resumo da semana."""
+    setup = _ws_setup(client)
+    resp = client.get("/api/v1/work-schedules/me/summary", headers=setup["headers"])
+    assert resp.status_code == status.HTTP_200_OK
+    data = resp.json()
+    assert "0" in data

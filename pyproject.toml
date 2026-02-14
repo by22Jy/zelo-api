@@ -24,6 +24,7 @@ dependencies = [
 [tool.uv]
 dev-dependencies = [
     "pytest>=8.4.2",
+    "pytest-cov>=6.0",
     "ruff>=0.13.2",
 ]
 

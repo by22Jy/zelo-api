@@ -166,6 +166,94 @@ def list_appointments(
 
 
 # ================================================
+# GET /appointments/stats - Estatísticas
+# ================================================
+
+@router.get(
+    "/stats",
+    summary="Obter estatísticas de agendamentos",
+    description="""
+    Retorna estatísticas agregadas de agendamentos.
+
+    **Métricas:**
+    - Total de agendamentos no período
+    - Agrupamento por status
+    - Receita total (apenas COMPLETED)
+
+    **Filtros:**
+    - start_date: Data inicial (obrigatório)
+    - end_date: Data final (obrigatório)
+
+    **Permissões:**
+    - Apenas OWNER e ADMIN
+    """,
+    responses={
+        200: {
+            "description": "Estatísticas calculadas",
+            "content": {
+                "application/json": {
+                    "example": {
+                        "total": 45,
+                        "by_status": {
+                            "CONFIRMED": 12,
+                            "COMPLETED": 28,
+                            "CANCELLED": 4,
+                            "NO_SHOW": 1
+                        },
+                        "revenue": "1400.00"
+                    }
+                }
+            }
+        }
+    }
+)
+@limiter.limit(settings.RATE_LIMIT_AUTHENTICATED)
+def get_appointment_stats(
+    request: Request,
+    start_date: date = Query(..., description="Data inicial"),
+    end_date: date = Query(..., description="Data final"),
+    current_user: Professional = Depends(get_current_professional),
+    db: Session = Depends(get_db)
+):
+    """
+    Obter estatísticas de agendamentos.
+
+    **Exemplo:**
+```
+    GET /appointments/stats?start_date=2025-10-01&end_date=2025-10-31
+```
+
+    **Use case:**
+    - Dashboard administrativo
+    - Relatórios mensais
+    - Análise de performance
+    """
+
+    # Apenas OWNER e ADMIN podem ver estatísticas
+    check_permission(current_user, [
+        ProfessionalRole.OWNER,
+        ProfessionalRole.ADMIN
+    ])
+
+    # Validar datas
+    if end_date < start_date:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="end_date deve ser maior ou igual a start_date"
+        )
+
+    # Calcular estatísticas
+    stats = AppointmentService.get_appointment_stats(
+        db=db,
+        salon_id=current_user.salon_id,
+        start_date=start_date,
+        end_date=end_date
+    )
+
+    return stats
+
+
+# ================================================
 # GET /appointments/{appointment_id} - Buscar por ID
 # ================================================
 
@@ -825,89 +913,3 @@ def register_no_show_appointment(
             )
 
 
-# ================================================
-# GET /appointments/stats - Estatísticas
-# ================================================
-
-@router.get(
-    "/stats",
-    summary="Obter estatísticas de agendamentos",
-    description="""
-    Retorna estatísticas agregadas de agendamentos.
-    
-    **Métricas:**
-    - Total de agendamentos no período
-    - Agrupamento por status
-    - Receita total (apenas COMPLETED)
-    
-    **Filtros:**
-    - start_date: Data inicial (obrigatório)
-    - end_date: Data final (obrigatório)
-    
-    **Permissões:**
-    - Apenas OWNER e ADMIN
-    """,
-    responses={
-        200: {
-            "description": "Estatísticas calculadas",
-            "content": {
-                "application/json": {
-                    "example": {
-                        "total": 45,
-                        "by_status": {
-                            "CONFIRMED": 12,
-                            "COMPLETED": 28,
-                            "CANCELLED": 4,
-                            "NO_SHOW": 1
-                        },
-                        "revenue": "1400.00"
-                    }
-                }
-            }
-        }
-    }
-)
-@limiter.limit(settings.RATE_LIMIT_AUTHENTICATED)
-def get_appointment_stats(
-    request: Request,
-    start_date: date = Query(..., description="Data inicial"),
-    end_date: date = Query(..., description="Data final"),
-    current_user: Professional = Depends(get_current_professional),
-    db: Session = Depends(get_db)
-):
-    """
-    Obter estatísticas de agendamentos.
-    
-    **Exemplo:**
-```
-    GET /appointments/stats?start_date=2025-10-01&end_date=2025-10-31
-```
-    
-    **Use case:**
-    - Dashboard administrativo
-    - Relatórios mensais
-    - Análise de performance
-    """
-    
-    # Apenas OWNER e ADMIN podem ver estatísticas
-    check_permission(current_user, [
-        ProfessionalRole.OWNER,
-        ProfessionalRole.ADMIN
-    ])
-    
-    # Validar datas
-    if end_date < start_date:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="end_date deve ser maior ou igual a start_date"
-        )
-    
-    # Calcular estatísticas
-    stats = AppointmentService.get_appointment_stats(
-        db=db,
-        salon_id=current_user.salon_id,
-        start_date=start_date,
-        end_date=end_date
-    )
-    
-    return stats

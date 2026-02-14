@@ -410,3 +410,97 @@ def test_create_service_with_different_salons(client, test_db):
     salon_ids = [s.salon_id for s in services]
     assert salon_a_id in salon_ids
     assert salon_b_id in salon_ids
+
+
+# ============================================
+# GRUPO ADICIONAL: LIST, GET, DEACTIVATE, ASSIGN
+# ============================================
+
+def _svc_setup(client):
+    """Helper: registra, loga, retorna headers + ids."""
+    import uuid
+    uid = str(uuid.uuid4())[:8]
+    email = f"svc-{uid}@test.com"
+    phone_digits = str(abs(hash(uid)))[:4].zfill(4)
+
+    reg = client.post("/api/v1/auth/register", json={
+        "email": email, "name": "Svc Owner",
+        "password": "senha12345678",
+        "salon_name": f"Salão Svc {uid}",
+        "salon_address": "Rua Svc, 1",
+        "salon_phone": f"(41) 95555-{phone_digits}"
+    })
+    assert reg.status_code == status.HTTP_201_CREATED
+
+    login = client.post("/api/v1/auth/login", json={
+        "email": email, "password": "senha12345678"
+    })
+    token = login.cookies["access_token"]
+    return {
+        "headers": {"Authorization": f"Bearer {token}"},
+        "salon_id": reg.json()["user"]["salon_id"],
+        "professional_id": reg.json()["user"]["id"],
+    }
+
+
+def test_list_services(client, test_db):
+    """GET /services lista serviços do salão."""
+    auth = _svc_setup(client)
+    h = auth["headers"]
+
+    # Criar serviço
+    client.post("/api/v1/services", json={
+        "name": "Corte List", "description": "Desc", "price": "30.00", "duration_minutes": 30
+    }, headers=h)
+
+    resp = client.get("/api/v1/services/", headers=h)
+    assert resp.status_code == status.HTTP_200_OK
+    assert len(resp.json()) >= 1
+
+
+def test_get_service_by_id(client, test_db):
+    """GET /services/{id} retorna dados do serviço."""
+    auth = _svc_setup(client)
+    h = auth["headers"]
+
+    r = client.post("/api/v1/services", json={
+        "name": "Corte Get", "description": "Desc", "price": "30.00", "duration_minutes": 30
+    }, headers=h)
+    svc_id = r.json()["id"]
+
+    resp = client.get(f"/api/v1/services/{svc_id}", headers=h)
+    assert resp.status_code == status.HTTP_200_OK
+    assert resp.json()["id"] == svc_id
+
+
+def test_deactivate_service(client, test_db):
+    """POST /services/{id}/deactivate desativa serviço."""
+    auth = _svc_setup(client)
+    h = auth["headers"]
+
+    r = client.post("/api/v1/services", json={
+        "name": "Corte Deact", "description": "Desc", "price": "30.00", "duration_minutes": 30
+    }, headers=h)
+    svc_id = r.json()["id"]
+
+    resp = client.post(f"/api/v1/services/{svc_id}/deactivate", headers=h)
+    assert resp.status_code == status.HTTP_204_NO_CONTENT
+
+
+def test_assign_service_to_professional(client, test_db):
+    """POST /services/assign-to-professional/{id} atribui serviços."""
+    auth = _svc_setup(client)
+    h = auth["headers"]
+
+    r = client.post("/api/v1/services", json={
+        "name": "Corte Assign", "description": "Desc", "price": "30.00", "duration_minutes": 30
+    }, headers=h)
+    svc_id = r.json()["id"]
+
+    resp = client.post(
+        f"/api/v1/services/assign-to-professional/{auth['professional_id']}",
+        json={"service_ids": [svc_id]},
+        headers=h
+    )
+    assert resp.status_code == status.HTTP_200_OK
+    assert len(resp.json()) >= 1

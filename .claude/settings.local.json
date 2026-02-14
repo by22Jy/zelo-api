@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python -m pytest:*)",
+      "Bash(make test-cov:*)",
+      "Bash(uv pip list:*)",
+      "Bash(uv run pytest:*)"
+    ]
+  }
+}
