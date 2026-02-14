@@ -29,6 +29,16 @@ class Settings(BaseSettings):
     COOKIE_SAMESITE: str = "lax"
     
     # ============================================
+    # CORS
+    # ============================================
+    CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173"
+
+    @property
+    def cors_origins_list(self) -> list[str]:
+        """Converte CORS_ORIGINS (separado por vírgula) em lista."""
+        return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
+
+    # ============================================
     # ENVIRONMENT
     # ============================================
     ENVIRONMENT: str = "development"

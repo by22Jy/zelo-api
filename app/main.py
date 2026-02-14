@@ -92,7 +92,7 @@ app.add_exception_handler(Exception, generic_exception_handler)
 # Configurar CORS
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],  # Em produção, especifique os domínios permitidos
+    allow_origins=settings.cors_origins_list,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
