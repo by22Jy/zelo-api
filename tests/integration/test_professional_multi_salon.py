@@ -433,8 +433,8 @@ def test_list_professionals_shows_only_current_salon(client, test_db):
     assert list_a.status_code == status.HTTP_200_OK
     assert list_b.status_code == status.HTTP_200_OK
 
-    professionals_a = list_a.json()
-    professionals_b = list_b.json()
+    professionals_a = list_a.json()["data"]
+    professionals_b = list_b.json()["data"]
 
     # Salão A deve ter: OWNER A + Ana + Exclusivo A = 3
     emails_a = {p["email"] for p in professionals_a}
@@ -503,14 +503,14 @@ def test_professional_cannot_access_data_from_different_salon(client, test_db):
     )
 
     # 🔍 DEBUG
-    logger.debug(f"\n🔍 Profissionais do Salão A: {[p['email'] for p in professionals_a.json()]}")
+    logger.debug(f"\n🔍 Profissionais do Salão A: {[p['email'] for p in professionals_a.json()['data']]}")
 
     # ============================================
     # ASSERT - Isolamento multi-tenant
     # ============================================
     assert professionals_a.status_code == status.HTTP_200_OK
 
-    professionals_a_list = professionals_a.json()
+    professionals_a_list = professionals_a.json()["data"]
     emails_a = {p["email"] for p in professionals_a_list}
 
     # Deve ver: OWNER A + Pedro (compartilhado)
@@ -528,11 +528,11 @@ def test_professional_cannot_access_data_from_different_salon(client, test_db):
         headers={"Authorization": f"Bearer {salon_b['token']}"}
     )
 
-    logger.debug(f"🔍 Profissionais do Salão B: {[p['email'] for p in professionals_b.json()]}")
+    logger.debug(f"🔍 Profissionais do Salão B: {[p['email'] for p in professionals_b.json()['data']]}")
 
     assert professionals_b.status_code == status.HTTP_200_OK
 
-    professionals_b_list = professionals_b.json()
+    professionals_b_list = professionals_b.json()["data"]
     emails_b = {p["email"] for p in professionals_b_list}
 
     # Deve ver: OWNER B + Pedro (compartilhado) + Exclusivo B

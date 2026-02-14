@@ -444,7 +444,7 @@ def _svc_setup(client):
 
 
 def test_list_services(client, test_db):
-    """GET /services lista serviços do salão."""
+    """GET /services lista serviços do salão com paginação."""
     auth = _svc_setup(client)
     h = auth["headers"]
 
@@ -455,7 +455,10 @@ def test_list_services(client, test_db):
 
     resp = client.get("/api/v1/services/", headers=h)
     assert resp.status_code == status.HTTP_200_OK
-    assert len(resp.json()) >= 1
+    data = resp.json()
+    assert "data" in data
+    assert "metadata" in data
+    assert len(data["data"]) >= 1
 
 
 def test_get_service_by_id(client, test_db):
@@ -504,3 +507,64 @@ def test_assign_service_to_professional(client, test_db):
     )
     assert resp.status_code == status.HTTP_200_OK
     assert len(resp.json()) >= 1
+
+
+# ============================================
+# TESTES DE PAGINAÇÃO
+# ============================================
+
+
+def test_list_services_paginated_response_format(client, test_db):
+    """GET /services retorna formato paginado { data, metadata }."""
+    auth = _svc_setup(client)
+
+    resp = client.get("/api/v1/services/", headers=auth["headers"])
+    assert resp.status_code == status.HTTP_200_OK
+    data = resp.json()
+
+    assert "data" in data
+    assert "metadata" in data
+    meta = data["metadata"]
+    assert meta["page"] == 1
+    assert meta["page_size"] == 20
+    assert "total" in meta
+    assert "total_pages" in meta
+
+
+def test_list_services_page_size_max_validation(client, test_db):
+    """GET /services?page_size=101 retorna 422."""
+    auth = _svc_setup(client)
+    resp = client.get("/api/v1/services/?page_size=101", headers=auth["headers"])
+    assert resp.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
+
+
+def test_list_services_pagination_pages(client, test_db):
+    """Paginação funcional: page 1 e page 2 retornam dados diferentes."""
+    auth = _svc_setup(client)
+    h = auth["headers"]
+
+    # Criar 3 serviços
+    for i in range(3):
+        client.post("/api/v1/services", json={
+            "name": f"Serviço Pag {i}",
+            "description": "Desc",
+            "price": "30.00",
+            "duration_minutes": 30
+        }, headers=h)
+
+    # Página 1 com page_size=2
+    resp1 = client.get("/api/v1/services/?page=1&page_size=2", headers=h)
+    data1 = resp1.json()
+    assert len(data1["data"]) == 2
+    assert data1["metadata"]["total"] == 3
+    assert data1["metadata"]["total_pages"] == 2
+
+    # Página 2 com page_size=2
+    resp2 = client.get("/api/v1/services/?page=2&page_size=2", headers=h)
+    data2 = resp2.json()
+    assert len(data2["data"]) == 1
+
+    # IDs devem ser diferentes
+    ids1 = {s["id"] for s in data1["data"]}
+    ids2 = {s["id"] for s in data2["data"]}
+    assert ids1.isdisjoint(ids2)

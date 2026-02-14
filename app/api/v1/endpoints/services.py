@@ -1,6 +1,6 @@
 # app/api/v1/endpoints/services.py
 
-from fastapi import APIRouter, Depends, Request, status
+from fastapi import APIRouter, Depends, Query, Request, status
 from sqlalchemy.orm import Session
 from typing import List
 
@@ -11,6 +11,7 @@ from app.core.rate_limit import limiter
 from app.dependencies.auth import get_current_active_admin_or_owner, get_current_professional
 from app.models import Professional
 from app.schemas.professional_service import AssignServicesRequest
+from app.schemas.pagination import PaginatedResponse, build_paginated_response
 from app.schemas.service import ServiceCreate, ServiceResponse, ServiceUpdate
 from app.services.service_service import ServiceService
 
@@ -40,26 +41,37 @@ def create_service(
     )
     return service
 
-@router.get("/", response_model=List[ServiceResponse])
+@router.get("/", response_model=PaginatedResponse[ServiceResponse])
 @limiter.limit(settings.RATE_LIMIT_AUTHENTICATED)
 def list_services(
     request: Request,
     include_inactive: bool = False,
+    page: int = Query(1, ge=1, description="Página"),
+    page_size: int = Query(20, ge=1, le=100, description="Itens por página"),
     current_professional: Professional = Depends(get_current_professional),
     db: Session = Depends(get_db)
 ):
     """
-    Lista serviços do salão.
-    
+    Lista serviços do salão com paginação.
+
     Query params:
     - include_inactive: Se True, inclui serviços inativos
+    - page: Número da página (padrão 1)
+    - page_size: Itens por página (padrão 20, máximo 100)
     """
-    services = ServiceService.get_services_by_salon(
+    result = ServiceService.get_services_by_salon(
         db,
         current_professional.salon_id,
-        include_inactive=include_inactive
+        include_inactive=include_inactive,
+        page=page,
+        page_size=page_size
     )
-    return services
+    return build_paginated_response(
+        items=result["items"],
+        total=result["total"],
+        page=page,
+        page_size=page_size
+    )
 
 @router.get("/{service_id}", response_model=ServiceResponse)
 @limiter.limit(settings.RATE_LIMIT_AUTHENTICATED)

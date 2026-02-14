@@ -490,3 +490,90 @@ def test_create_professional_with_weak_password(client, test_db):
 
     response = client.post("/api/v1/professionals", json=professional_data_weak, headers=headers)
     assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
+
+
+# ============================================
+# TESTES DE PAGINAÇÃO
+# ============================================
+
+
+def _prof_setup(client):
+    """Helper: registra salão, loga, retorna headers."""
+    import uuid
+    uid = str(uuid.uuid4())[:8]
+    email = f"prof-{uid}@test.com"
+    phone_digits = str(abs(hash(uid)))[:4].zfill(4)
+
+    reg = client.post("/api/v1/auth/register", json={
+        "email": email, "name": "Prof Owner",
+        "password": "senha12345678",
+        "salon_name": f"Salão Prof {uid}",
+        "salon_address": "Rua Prof, 1",
+        "salon_phone": f"(41) 95555-{phone_digits}"
+    })
+    assert reg.status_code == status.HTTP_201_CREATED
+
+    login = client.post("/api/v1/auth/login", json={
+        "email": email, "password": "senha12345678"
+    })
+    token = login.cookies["access_token"]
+    return {"headers": {"Authorization": f"Bearer {token}"}}
+
+
+def test_list_professionals_paginated_response_format(client, test_db):
+    """GET /professionals retorna formato paginado { data, metadata }."""
+    auth = _prof_setup(client)
+
+    resp = client.get("/api/v1/professionals/", headers=auth["headers"])
+    assert resp.status_code == status.HTTP_200_OK
+    data = resp.json()
+
+    assert "data" in data
+    assert "metadata" in data
+    meta = data["metadata"]
+    assert meta["page"] == 1
+    assert meta["page_size"] == 20
+    assert "total" in meta
+    assert "total_pages" in meta
+    # OWNER é criado automaticamente
+    assert meta["total"] >= 1
+
+
+def test_list_professionals_page_size_max_validation(client, test_db):
+    """GET /professionals?page_size=101 retorna 422."""
+    auth = _prof_setup(client)
+    resp = client.get("/api/v1/professionals/?page_size=101", headers=auth["headers"])
+    assert resp.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
+
+
+def test_list_professionals_pagination_pages(client, test_db):
+    """Paginação funcional: page 1 e page 2 retornam dados diferentes."""
+    auth = _prof_setup(client)
+    h = auth["headers"]
+
+    # Criar 2 profissionais adicionais (OWNER já existe = 3 total)
+    for i in range(2):
+        import uuid
+        uid = str(uuid.uuid4())[:8]
+        client.post("/api/v1/professionals", json={
+            "email": f"p-{uid}@test.com",
+            "name": f"Prof {i}",
+            "password": "senha12345678"
+        }, headers=h)
+
+    # Página 1 com page_size=2
+    resp1 = client.get("/api/v1/professionals/?page=1&page_size=2", headers=h)
+    data1 = resp1.json()
+    assert len(data1["data"]) == 2
+    assert data1["metadata"]["total"] == 3
+    assert data1["metadata"]["total_pages"] == 2
+
+    # Página 2 com page_size=2
+    resp2 = client.get("/api/v1/professionals/?page=2&page_size=2", headers=h)
+    data2 = resp2.json()
+    assert len(data2["data"]) == 1
+
+    # IDs devem ser diferentes
+    ids1 = {p["id"] for p in data1["data"]}
+    ids2 = {p["id"] for p in data2["data"]}
+    assert ids1.isdisjoint(ids2)

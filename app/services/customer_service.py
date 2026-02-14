@@ -8,7 +8,7 @@ Contém toda a lógica de negócio relacionada a clientes.
 
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
-from typing import Optional, List
+from typing import Dict, Optional
 
 from app.models import Customer
 from app.schemas.customer import CustomerCreate, CustomerUpdate, normalize_phone_format
@@ -125,29 +125,41 @@ class CustomerService:
 
     @staticmethod
     def get_customers_by_salon(
-        db: Session, 
+        db: Session,
         salon_id: int,
-        include_inactive: bool = False
-    ) -> List[Customer]:
+        include_inactive: bool = False,
+        page: int = 1,
+        page_size: int = 20
+    ) -> Dict:
         """
-        Lista clientes de um salão.
-        
+        Lista clientes de um salão com paginação.
+
         Args:
             db: Sessão do banco
             salon_id: ID do salão
             include_inactive: Se True, inclui clientes inativos
-            
+            page: Página atual (1-indexed)
+            page_size: Itens por página
+
         Returns:
-            Lista de clientes ordenada por nome
+            Dict com total e lista de clientes
         """
         query = db.query(Customer).filter(
             Customer.salon_id == salon_id
         )
-        
+
         if not include_inactive:
             query = query.filter(Customer.is_active)
-        
-        return query.order_by(Customer.name).all()
+
+        total = query.count()
+
+        offset = (page - 1) * page_size
+        items = query.order_by(Customer.name).limit(page_size).offset(offset).all()
+
+        return {
+            "total": total,
+            "items": items
+        }
     
     @staticmethod
     def get_customer_by_phone_and_salon(

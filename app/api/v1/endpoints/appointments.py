@@ -35,8 +35,8 @@ from app.schemas.appointment import (
     AppointmentCheckIn,
     AppointmentNoShow,
     AppointmentResponse,
-    AppointmentListResponse
 )
+from app.schemas.pagination import PaginatedResponse, build_paginated_response
 from app.services.appointment_service import AppointmentService
 from app.core.exceptions import InsufficientPermissionsException
 from app.core.config import settings
@@ -74,22 +74,22 @@ def check_permission(
 
 @router.get(
     "",
-    response_model=AppointmentListResponse,
+    response_model=PaginatedResponse[AppointmentResponse],
     summary="Listar agendamentos",
     description="""
     Lista agendamentos do salão com diversos filtros.
-    
+
     **Filtros disponíveis:**
     - Data específica
     - Intervalo de datas (start_date, end_date)
     - Profissional específico
     - Cliente específico
     - Status
-    
+
     **Paginação:**
-    - limit: quantidade máxima de resultados
-    - offset: quantos pular (para paginação)
-    
+    - page: número da página (padrão 1)
+    - page_size: itens por página (padrão 20, máximo 100)
+
     **Permissões:**
     - OWNER/ADMIN: Vê todos os agendamentos do salão
     - PROFESSIONAL: Vê apenas seus próprios agendamentos
@@ -104,37 +104,13 @@ def list_appointments(
     professional_id: Optional[int] = Query(None, description="Filtrar por profissional"),
     customer_id: Optional[int] = Query(None, description="Filtrar por cliente"),
     status: Optional[AppointmentStatus] = Query(None, description="Filtrar por status"),
-    limit: int = Query(100, ge=1, le=500, description="Limite de resultados"),
-    offset: int = Query(0, ge=0, description="Offset para paginação"),
+    page: int = Query(1, ge=1, description="Página"),
+    page_size: int = Query(20, ge=1, le=100, description="Itens por página"),
     current_user: Professional = Depends(get_current_professional),
     db: Session = Depends(get_db)
 ):
-    """
-    Listar agendamentos com filtros.
-    
-    **Exemplos:**
-    
-    1. Agendamentos de hoje:
-```
-       GET /appointments?appointment_date=2025-10-20
-```
-    
-    2. Agendamentos da semana:
-```
-       GET /appointments?start_date=2025-10-20&end_date=2025-10-26
-```
-    
-    3. Meus agendamentos (profissional):
-```
-       GET /appointments?professional_id=2
-```
-    
-    4. Agendamentos confirmados:
-```
-       GET /appointments?status=CONFIRMED
-```
-    """
-    
+    """Listar agendamentos com filtros e paginação."""
+
     # Se é PROFESSIONAL, só pode ver seus próprios agendamentos
     if current_user.role == ProfessionalRole.PROFESSIONAL:
         if professional_id and professional_id != current_user.id:
@@ -144,7 +120,7 @@ def list_appointments(
             )
         # Forçar filtro para seus agendamentos
         professional_id = current_user.id
-    
+
     # Listar agendamentos
     result = AppointmentService.list_appointments(
         db=db,
@@ -155,13 +131,15 @@ def list_appointments(
         professional_id=professional_id,
         customer_id=customer_id,
         status=status,
-        limit=limit,
-        offset=offset
+        page=page,
+        page_size=page_size
     )
-    
-    return AppointmentListResponse(
+
+    return build_paginated_response(
+        items=result["items"],
         total=result["total"],
-        appointments=result["appointments"]
+        page=page,
+        page_size=page_size
     )
 
 
