@@ -737,3 +737,192 @@ def test_same_phone_different_salons(client, test_db):
 
     assert customer_a.salon_id == setup_a["salon_id"]
     assert customer_b.salon_id == salon_b_id
+
+
+# ============================================
+# GRUPO 6: CRUD VIA ENDPOINTS AUTENTICADOS
+# ============================================
+
+def _setup_auth(client):
+    """Helper: registra salão, faz login, retorna headers + IDs."""
+    import uuid
+    uid = str(uuid.uuid4())[:8]
+    email = f"owner-{uid}@test.com"
+    phone_digits = str(abs(hash(uid)))[:4].zfill(4)
+
+    reg = client.post("/api/v1/auth/register", json={
+        "email": email,
+        "name": "Owner Test",
+        "password": "senha12345678",
+        "salon_name": f"Salão {uid}",
+        "salon_address": "Rua Teste, 1",
+        "salon_phone": f"(41) 99999-{phone_digits}"
+    })
+    assert reg.status_code == status.HTTP_201_CREATED
+
+    login = client.post("/api/v1/auth/login", json={
+        "email": email, "password": "senha12345678"
+    })
+    token = login.cookies["access_token"]
+    return {
+        "headers": {"Authorization": f"Bearer {token}"},
+        "salon_id": reg.json()["user"]["salon_id"],
+        "professional_id": reg.json()["user"]["id"],
+    }
+
+
+def test_create_customer_via_endpoint(client, test_db):
+    """POST /customers - happy path"""
+    auth = _setup_auth(client)
+    resp = client.post("/api/v1/customers/", json={
+        "name": "Maria Silva",
+        "phone": "(41) 98765-4321"
+    }, headers=auth["headers"])
+
+    assert resp.status_code == status.HTTP_201_CREATED
+    data = resp.json()
+    assert data["name"] == "Maria Silva"
+    assert data["phone"] == "(41) 98765-4321"
+    assert data["is_active"] is True
+    assert data["salon_id"] == auth["salon_id"]
+
+
+def test_create_customer_duplicate_phone(client, test_db):
+    """POST /customers com telefone duplicado deve retornar 409."""
+    auth = _setup_auth(client)
+    payload = {"name": "Maria", "phone": "(41) 98765-4321"}
+
+    resp1 = client.post("/api/v1/customers/", json=payload, headers=auth["headers"])
+    assert resp1.status_code == status.HTTP_201_CREATED
+
+    resp2 = client.post("/api/v1/customers/", json=payload, headers=auth["headers"])
+    assert resp2.status_code == status.HTTP_409_CONFLICT
+
+
+def test_list_customers(client, test_db):
+    """GET /customers - lista apenas ativos."""
+    auth = _setup_auth(client)
+    h = auth["headers"]
+
+    client.post("/api/v1/customers/", json={"name": "Ana", "phone": "(41) 91111-1111"}, headers=h)
+    client.post("/api/v1/customers/", json={"name": "Bia", "phone": "(41) 92222-2222"}, headers=h)
+
+    resp = client.get("/api/v1/customers/", headers=h)
+    assert resp.status_code == status.HTTP_200_OK
+    assert len(resp.json()) == 2
+
+
+def test_list_customers_include_inactive(client, test_db):
+    """GET /customers?include_inactive=true."""
+    auth = _setup_auth(client)
+    h = auth["headers"]
+
+    r = client.post("/api/v1/customers/", json={"name": "Active", "phone": "(41) 91111-1111"}, headers=h)
+    cid = r.json()["id"]
+    client.post("/api/v1/customers/", json={"name": "Will Deact", "phone": "(41) 92222-2222"}, headers=h)
+
+    # Desativar segundo
+    resp_list = client.get("/api/v1/customers/", headers=h)
+    second_id = [c for c in resp_list.json() if c["name"] == "Will Deact"][0]["id"]
+    client.patch(f"/api/v1/customers/{second_id}/deactivate", headers=h)
+
+    # Sem filtro: apenas ativos
+    resp_active = client.get("/api/v1/customers/", headers=h)
+    assert len(resp_active.json()) == 1
+
+    # Com filtro: todos
+    resp_all = client.get("/api/v1/customers/?include_inactive=true", headers=h)
+    assert len(resp_all.json()) == 2
+
+
+def test_get_customer_by_id(client, test_db):
+    """GET /customers/{id} - 200."""
+    auth = _setup_auth(client)
+    h = auth["headers"]
+    r = client.post("/api/v1/customers/", json={"name": "João", "phone": "(41) 91111-1111"}, headers=h)
+    cid = r.json()["id"]
+
+    resp = client.get(f"/api/v1/customers/{cid}", headers=h)
+    assert resp.status_code == status.HTTP_200_OK
+    assert resp.json()["id"] == cid
+
+
+def test_get_customer_not_found(client, test_db):
+    """GET /customers/99999 - 404."""
+    auth = _setup_auth(client)
+    resp = client.get("/api/v1/customers/99999", headers=auth["headers"])
+    assert resp.status_code == status.HTTP_404_NOT_FOUND
+
+
+def test_get_customer_details(client, test_db):
+    """GET /customers/{id}/details - com relationships."""
+    auth = _setup_auth(client)
+    h = auth["headers"]
+    r = client.post("/api/v1/customers/", json={"name": "Detail Test", "phone": "(41) 91111-1111"}, headers=h)
+    cid = r.json()["id"]
+
+    resp = client.get(f"/api/v1/customers/{cid}/details", headers=h)
+    assert resp.status_code == status.HTTP_200_OK
+    assert "salon" in resp.json()
+
+
+def test_update_customer(client, test_db):
+    """PUT /customers/{id} - 200."""
+    auth = _setup_auth(client)
+    h = auth["headers"]
+    r = client.post("/api/v1/customers/", json={"name": "Old Name", "phone": "(41) 91111-1111"}, headers=h)
+    cid = r.json()["id"]
+
+    resp = client.put(f"/api/v1/customers/{cid}", json={"name": "New Name"}, headers=h)
+    assert resp.status_code == status.HTTP_200_OK
+    assert resp.json()["name"] == "New Name"
+
+
+def test_update_customer_not_found(client, test_db):
+    """PUT /customers/99999 - 404."""
+    auth = _setup_auth(client)
+    resp = client.put("/api/v1/customers/99999", json={"name": "Xpto"}, headers=auth["headers"])
+    assert resp.status_code == status.HTTP_404_NOT_FOUND
+
+
+def test_deactivate_customer(client, test_db):
+    """PATCH /customers/{id}/deactivate - 200."""
+    auth = _setup_auth(client)
+    h = auth["headers"]
+    r = client.post("/api/v1/customers/", json={"name": "To Deact", "phone": "(41) 91111-1111"}, headers=h)
+    cid = r.json()["id"]
+
+    resp = client.patch(f"/api/v1/customers/{cid}/deactivate", headers=h)
+    assert resp.status_code == status.HTTP_200_OK
+    assert resp.json()["is_active"] is False
+
+
+def test_reactivate_customer(client, test_db):
+    """PATCH /customers/{id}/reactivate - 200."""
+    auth = _setup_auth(client)
+    h = auth["headers"]
+    r = client.post("/api/v1/customers/", json={"name": "To React", "phone": "(41) 91111-1111"}, headers=h)
+    cid = r.json()["id"]
+
+    client.patch(f"/api/v1/customers/{cid}/deactivate", headers=h)
+    resp = client.patch(f"/api/v1/customers/{cid}/reactivate", headers=h)
+    assert resp.status_code == status.HTTP_200_OK
+    assert resp.json()["is_active"] is True
+
+
+def test_get_customer_by_phone(client, test_db):
+    """GET /customers/phone/{phone} - 200."""
+    auth = _setup_auth(client)
+    h = auth["headers"]
+    client.post("/api/v1/customers/", json={"name": "Phone Test", "phone": "(41) 91234-5678"}, headers=h)
+
+    resp = client.get("/api/v1/customers/phone/(41) 91234-5678", headers=h)
+    assert resp.status_code == status.HTTP_200_OK
+    assert resp.json()["phone"] == "(41) 91234-5678"
+
+
+def test_get_customer_by_phone_not_found(client, test_db):
+    """GET /customers/phone/{phone} - 404."""
+    auth = _setup_auth(client)
+    resp = client.get("/api/v1/customers/phone/(41) 90000-0000", headers=auth["headers"])
+    assert resp.status_code == status.HTTP_404_NOT_FOUND
