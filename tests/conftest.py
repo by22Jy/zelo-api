@@ -3,6 +3,7 @@ Configurações e fixtures compartilhadas para testes.
 """
 
 import logging
+import os
 import pytest
 from datetime import time, date, timedelta
 from typing import Optional
@@ -28,8 +29,11 @@ logging.basicConfig(
 # CONFIGURAÇÃO DO BANCO DE TESTE
 # ================================================
 
-# URL do banco de teste - DEVE apontar para porta 5433
-TEST_DATABASE_URL = "postgresql://salon_user:salon_password_dev@localhost:5433/salon_db_test"
+# URL do banco de teste - lê de env var (CI usa porta 5432) com fallback local (porta 5433)
+TEST_DATABASE_URL = os.environ.get(
+    "DATABASE_URL",
+    "postgresql://salon_user:salon_password_dev@localhost:5433/salon_db_test"
+)
 
 
 # ================================================
