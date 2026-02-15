@@ -21,6 +21,7 @@ logger = get_logger(__name__)
 # HELPER FUNCTION
 # ============================================
 
+
 def create_salon_with_service_and_schedule(client, test_db):
     """
     Helper para criar estrutura básica para testes de agendamento público.
@@ -43,7 +44,7 @@ def create_salon_with_service_and_schedule(client, test_db):
         "password": "senha12345678",
         "salon_name": "Salão Beleza Total",
         "salon_address": "Rua das Flores, 123",
-        "salon_phone": "(41) 99999-9999"
+        "salon_phone": "(41) 99999-9999",
     }
 
     register_response = client.post("/api/v1/auth/register", json=register_data)
@@ -56,10 +57,9 @@ def create_salon_with_service_and_schedule(client, test_db):
     # ============================================
     # 2. Login
     # ============================================
-    login_response = client.post("/api/v1/auth/login", json={
-        "email": "dono@salaoteste.com",
-        "password": "senha12345678"
-    })
+    login_response = client.post(
+        "/api/v1/auth/login", json={"email": "dono@salaoteste.com", "password": "senha12345678"}
+    )
     assert login_response.status_code == status.HTTP_200_OK
     token = login_response.cookies["access_token"]
     headers = {"Authorization": f"Bearer {token}"}
@@ -78,7 +78,7 @@ def create_salon_with_service_and_schedule(client, test_db):
         "name": "Corte Masculino",
         "description": "Corte tradicional",
         "price": "50.00",
-        "duration_minutes": 30
+        "duration_minutes": 30,
     }
 
     service_response = client.post("/api/v1/services", json=service_data, headers=headers)
@@ -90,10 +90,7 @@ def create_salon_with_service_and_schedule(client, test_db):
     # ============================================
     from app.models import ProfessionalService
 
-    prof_service_link = ProfessionalService(
-        professional_id=professional_id,
-        service_id=service_id
-    )
+    prof_service_link = ProfessionalService(professional_id=professional_id, service_id=service_id)
     test_db.add(prof_service_link)
     test_db.commit()
 
@@ -111,7 +108,7 @@ def create_salon_with_service_and_schedule(client, test_db):
         "day_of_week": 0,  # Segunda-feira
         "start_time": "08:00:00",
         "end_time": "18:00:00",
-        "is_available": True
+        "is_available": True,
     }
 
     schedule_response = client.post("/api/v1/work-schedules", json=schedule_data, headers=headers)
@@ -123,7 +120,7 @@ def create_salon_with_service_and_schedule(client, test_db):
         "service_id": service_id,
         "professional_id": professional_id,
         "token": token,
-        "next_monday": next_monday
+        "next_monday": next_monday,
     }
 
 
@@ -134,6 +131,7 @@ def create_salon_with_service_and_schedule(client, test_db):
 # ============================================
 # GRUPO 1: AUTO-CADASTRO BÁSICO
 # ============================================
+
 
 def test_auto_register_customer_via_public_appointment(client, test_db):
     """
@@ -159,11 +157,7 @@ def test_auto_register_customer_via_public_appointment(client, test_db):
         "service_id": setup["service_id"],
         "appointment_date": str(setup["next_monday"]),
         "appointment_time": "10:00:00",
-        "customer": {
-            "name": "Maria Santos",
-            "phone": "(41) 98765-4321",
-            "email": "maria@email.com"
-        }
+        "customer": {"name": "Maria Santos", "phone": "(41) 98765-4321", "email": "maria@email.com"},
     }
 
     # ============================================
@@ -174,10 +168,7 @@ def test_auto_register_customer_via_public_appointment(client, test_db):
     logger.debug(f"\n🔍 Fazendo POST para: /api/v1/public/salon/{setup['salon_slug']}/appointments")
     logger.debug(f"🔍 Dados enviados: {appointment_data}")
 
-    response = client.post(
-        f"/api/v1/public/salon/{setup['salon_slug']}/appointments",
-        json=appointment_data
-    )
+    response = client.post(f"/api/v1/public/salon/{setup['salon_slug']}/appointments", json=appointment_data)
 
     # 🔍 DEBUG: Ver resposta
     logger.debug(f"🔍 Status Code: {response.status_code}")
@@ -212,10 +203,11 @@ def test_auto_register_customer_via_public_appointment(client, test_db):
     from app.models import Customer
 
     # Verificar se cliente foi criado
-    customer = test_db.query(Customer).filter(
-        Customer.phone == appointment_data["customer"]["phone"],
-        Customer.salon_id == setup["salon_id"]
-    ).first()
+    customer = (
+        test_db.query(Customer)
+        .filter(Customer.phone == appointment_data["customer"]["phone"], Customer.salon_id == setup["salon_id"])
+        .first()
+    )
 
     assert customer is not None
     assert customer.name == appointment_data["customer"]["name"]
@@ -231,9 +223,7 @@ def test_auto_register_customer_via_public_appointment(client, test_db):
 
     from app.models import Appointment
 
-    appointment = test_db.query(Appointment).filter(
-        Appointment.id == response_data["id"]
-    ).first()
+    appointment = test_db.query(Appointment).filter(Appointment.id == response_data["id"]).first()
 
     assert appointment is not None
     assert appointment.customer_id == customer.id
@@ -262,18 +252,15 @@ def test_auto_register_customer_with_minimal_data(client, test_db):
         "appointment_time": "14:00:00",
         "customer": {
             "name": "Carlos Oliveira",
-            "phone": "(41) 98888-7777"
+            "phone": "(41) 98888-7777",
             # ← SEM email
-        }
+        },
     }
 
     # ============================================
     # ACT - Fazer agendamento
     # ============================================
-    response = client.post(
-        f"/api/v1/public/salon/{setup['salon_slug']}/appointments",
-        json=appointment_data
-    )
+    response = client.post(f"/api/v1/public/salon/{setup['salon_slug']}/appointments", json=appointment_data)
 
     # ============================================
     # ASSERT - Deve criar normalmente
@@ -285,9 +272,7 @@ def test_auto_register_customer_with_minimal_data(client, test_db):
     # ============================================
     from app.models import Customer
 
-    customer = test_db.query(Customer).filter(
-        Customer.phone == appointment_data["customer"]["phone"]
-    ).first()
+    customer = test_db.query(Customer).filter(Customer.phone == appointment_data["customer"]["phone"]).first()
 
     assert customer is not None
     assert customer.name == "Carlos Oliveira"
@@ -313,20 +298,13 @@ def test_auto_register_customer_with_complete_data(client, test_db):
         "service_id": setup["service_id"],
         "appointment_date": str(setup["next_monday"]),
         "appointment_time": "16:00:00",
-        "customer": {
-            "name": "Ana Paula Silva",
-            "phone": "(41) 99999-1111",
-            "email": "ana.paula@email.com"
-        }
+        "customer": {"name": "Ana Paula Silva", "phone": "(41) 99999-1111", "email": "ana.paula@email.com"},
     }
 
     # ============================================
     # ACT
     # ============================================
-    response = client.post(
-        f"/api/v1/public/salon/{setup['salon_slug']}/appointments",
-        json=appointment_data
-    )
+    response = client.post(f"/api/v1/public/salon/{setup['salon_slug']}/appointments", json=appointment_data)
 
     # ============================================
     # ASSERT
@@ -335,9 +313,7 @@ def test_auto_register_customer_with_complete_data(client, test_db):
 
     from app.models import Customer
 
-    customer = test_db.query(Customer).filter(
-        Customer.phone == "(41) 99999-1111"
-    ).first()
+    customer = test_db.query(Customer).filter(Customer.phone == "(41) 99999-1111").first()
 
     assert customer is not None
     assert customer.name == "Ana Paula Silva"
@@ -350,6 +326,7 @@ def test_auto_register_customer_with_complete_data(client, test_db):
 # ============================================
 # GRUPO 2: VERIFICAÇÃO DE CLIENTE EXISTENTE
 # ============================================
+
 
 def test_check_customer_exists_returns_true(client, test_db):
     """
@@ -371,17 +348,10 @@ def test_check_customer_exists_returns_true(client, test_db):
         "service_id": setup["service_id"],
         "appointment_date": str(setup["next_monday"]),
         "appointment_time": "09:00:00",
-        "customer": {
-            "name": "Pedro Souza",
-            "phone": "(41) 97777-6666",
-            "email": "pedro@email.com"
-        }
+        "customer": {"name": "Pedro Souza", "phone": "(41) 97777-6666", "email": "pedro@email.com"},
     }
 
-    response1 = client.post(
-        f"/api/v1/public/salon/{setup['salon_slug']}/appointments",
-        json=first_appointment
-    )
+    response1 = client.post(f"/api/v1/public/salon/{setup['salon_slug']}/appointments", json=first_appointment)
     assert response1.status_code == status.HTTP_201_CREATED
 
     # ============================================
@@ -392,8 +362,7 @@ def test_check_customer_exists_returns_true(client, test_db):
     logger.debug(f"\n🔍 Verificando cliente: (41) 97777-6666")
 
     check_response = client.post(
-        f"/api/v1/public/salon/{setup['salon_slug']}/check-customer",
-        json={"phone": "(41) 97777-6666"}
+        f"/api/v1/public/salon/{setup['salon_slug']}/check-customer", json={"phone": "(41) 97777-6666"}
     )
 
     logger.debug(f"🔍 Resposta check-customer: {check_response.json()}")
@@ -428,7 +397,7 @@ def test_check_customer_not_exists_returns_false(client, test_db):
     # ============================================
     check_response = client.post(
         f"/api/v1/public/salon/{setup['salon_slug']}/check-customer",
-        json={"phone": "(41) 95555-4444"}  # ← Telefone novo
+        json={"phone": "(41) 95555-4444"},  # ← Telefone novo
     )
 
     # ============================================
@@ -444,6 +413,7 @@ def test_check_customer_not_exists_returns_false(client, test_db):
 # ============================================
 # GRUPO 3: PREVENÇÃO DE DUPLICIDADE
 # ============================================
+
 
 def test_reuse_existing_customer_on_new_appointment(client, test_db):
     """
@@ -468,17 +438,10 @@ def test_reuse_existing_customer_on_new_appointment(client, test_db):
         "service_id": setup["service_id"],
         "appointment_date": str(setup["next_monday"]),
         "appointment_time": "10:00:00",
-        "customer": {
-            "name": "Roberto Lima",
-            "phone": "(41) 96666-5555",
-            "email": "roberto@email.com"
-        }
+        "customer": {"name": "Roberto Lima", "phone": "(41) 96666-5555", "email": "roberto@email.com"},
     }
 
-    response1 = client.post(
-        f"/api/v1/public/salon/{setup['salon_slug']}/appointments",
-        json=first_appointment
-    )
+    response1 = client.post(f"/api/v1/public/salon/{setup['salon_slug']}/appointments", json=first_appointment)
     assert response1.status_code == status.HTTP_201_CREATED
     customer_id_1 = response1.json()["customer"]["id"]
 
@@ -492,14 +455,11 @@ def test_reuse_existing_customer_on_new_appointment(client, test_db):
         "customer": {
             "name": "Roberto Lima",  # Mesmo cliente
             "phone": "(41) 96666-5555",  # ← MESMO TELEFONE!
-            "email": "roberto@email.com"
-        }
+            "email": "roberto@email.com",
+        },
     }
 
-    response2 = client.post(
-        f"/api/v1/public/salon/{setup['salon_slug']}/appointments",
-        json=second_appointment
-    )
+    response2 = client.post(f"/api/v1/public/salon/{setup['salon_slug']}/appointments", json=second_appointment)
     assert response2.status_code == status.HTTP_201_CREATED
     customer_id_2 = response2.json()["customer"]["id"]
 
@@ -514,17 +474,16 @@ def test_reuse_existing_customer_on_new_appointment(client, test_db):
     from app.models import Customer, Appointment
 
     # Deve haver apenas 1 cliente com este telefone
-    customers = test_db.query(Customer).filter(
-        Customer.phone == "(41) 96666-5555",
-        Customer.salon_id == setup["salon_id"]
-    ).all()
+    customers = (
+        test_db.query(Customer)
+        .filter(Customer.phone == "(41) 96666-5555", Customer.salon_id == setup["salon_id"])
+        .all()
+    )
 
     assert len(customers) == 1  # ✅ Apenas 1 cliente
 
     # Deve haver 2 agendamentos para este cliente
-    appointments = test_db.query(Appointment).filter(
-        Appointment.customer_id == customer_id_1
-    ).all()
+    appointments = test_db.query(Appointment).filter(Appointment.customer_id == customer_id_1).all()
 
     assert len(appointments) == 2  # ✅ 2 agendamentos
 
@@ -532,6 +491,7 @@ def test_reuse_existing_customer_on_new_appointment(client, test_db):
 # ============================================
 # GRUPO 4: VALIDAÇÕES DE TELEFONE
 # ============================================
+
 
 def test_customer_phone_validation(client, test_db):
     """
@@ -554,14 +514,11 @@ def test_customer_phone_validation(client, test_db):
         "appointment_time": "10:00:00",
         "customer": {
             "name": "Teste Cliente",
-            "phone": "41988887777"  # ← SEM formatação
-        }
+            "phone": "41988887777",  # ← SEM formatação
+        },
     }
 
-    response1 = client.post(
-        f"/api/v1/public/salon/{setup['salon_slug']}/appointments",
-        json=invalid_appointment_1
-    )
+    response1 = client.post(f"/api/v1/public/salon/{setup['salon_slug']}/appointments", json=invalid_appointment_1)
     assert response1.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
 
     # ============================================
@@ -573,20 +530,18 @@ def test_customer_phone_validation(client, test_db):
         "appointment_time": "10:00:00",
         "customer": {
             "name": "Teste Cliente",
-            "phone": "41-98888-7777"  # ← Formato errado
-        }
+            "phone": "41-98888-7777",  # ← Formato errado
+        },
     }
 
-    response2 = client.post(
-        f"/api/v1/public/salon/{setup['salon_slug']}/appointments",
-        json=invalid_appointment_2
-    )
+    response2 = client.post(f"/api/v1/public/salon/{setup['salon_slug']}/appointments", json=invalid_appointment_2)
     assert response2.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
 
 
 # ============================================
 # GRUPO 5: ISOLAMENTO ENTRE SALÕES
 # ============================================
+
 
 def test_same_phone_different_salons(client, test_db):
     """
@@ -616,7 +571,7 @@ def test_same_phone_different_salons(client, test_db):
         "password": "senha12345678",
         "salon_name": "Salão B Ltda",
         "salon_address": "Rua B, 456",
-        "salon_phone": "(41) 98888-8888"
+        "salon_phone": "(41) 98888-8888",
     }
 
     register_response_b = client.post("/api/v1/auth/register", json=register_b)
@@ -625,10 +580,7 @@ def test_same_phone_different_salons(client, test_db):
     salon_b_id = register_response_b.json()["user"]["salon_id"]
 
     # Login no salão B
-    login_b = client.post("/api/v1/auth/login", json={
-        "email": "donob@salaob.com",
-        "password": "senha12345678"
-    })
+    login_b = client.post("/api/v1/auth/login", json={"email": "donob@salaob.com", "password": "senha12345678"})
     token_b = login_b.cookies["access_token"]
     headers_b = {"Authorization": f"Bearer {token_b}"}
 
@@ -637,32 +589,27 @@ def test_same_phone_different_salons(client, test_db):
     salon_b_slug = salon_b_response.json()["slug"]
 
     # Criar serviço no salão B
-    service_b_response = client.post("/api/v1/services", json={
-        "name": "Corte Feminino",
-        "description": "Corte feminino",
-        "price": "80.00",
-        "duration_minutes": 60
-    }, headers=headers_b)
+    service_b_response = client.post(
+        "/api/v1/services",
+        json={"name": "Corte Feminino", "description": "Corte feminino", "price": "80.00", "duration_minutes": 60},
+        headers=headers_b,
+    )
     service_b_id = service_b_response.json()["id"]
     professional_b_id = register_response_b.json()["user"]["id"]
 
     # Associar profissional B ao serviço B (direto no banco)
     from app.models import ProfessionalService
 
-    prof_service_link_b = ProfessionalService(
-        professional_id=professional_b_id,
-        service_id=service_b_id
-    )
+    prof_service_link_b = ProfessionalService(professional_id=professional_b_id, service_id=service_b_id)
     test_db.add(prof_service_link_b)
     test_db.commit()
 
     # Criar horário no salão B
-    client.post("/api/v1/work-schedules", json={
-        "day_of_week": 0,
-        "start_time": "08:00:00",
-        "end_time": "18:00:00",
-        "is_available": True
-    }, headers=headers_b)
+    client.post(
+        "/api/v1/work-schedules",
+        json={"day_of_week": 0, "start_time": "08:00:00", "end_time": "18:00:00", "is_available": True},
+        headers=headers_b,
+    )
 
     # ============================================
     # ACT: Criar agendamento no Salão A
@@ -674,14 +621,11 @@ def test_same_phone_different_salons(client, test_db):
         "customer": {
             "name": "Cliente Multi-Salão",
             "phone": "(41) 94444-3333",  # ← Mesmo telefone
-            "email": "multisalao@email.com"
-        }
+            "email": "multisalao@email.com",
+        },
     }
 
-    response_a = client.post(
-        f"/api/v1/public/salon/{setup_a['salon_slug']}/appointments",
-        json=appointment_a
-    )
+    response_a = client.post(f"/api/v1/public/salon/{setup_a['salon_slug']}/appointments", json=appointment_a)
     assert response_a.status_code == status.HTTP_201_CREATED
     customer_a_id = response_a.json()["customer"]["id"]
 
@@ -695,14 +639,11 @@ def test_same_phone_different_salons(client, test_db):
         "customer": {
             "name": "Cliente Multi-Salão",
             "phone": "(41) 94444-3333",  # ← MESMO telefone!
-            "email": "multisalao@email.com"
-        }
+            "email": "multisalao@email.com",
+        },
     }
 
-    response_b = client.post(
-        f"/api/v1/public/salon/{salon_b_slug}/appointments",
-        json=appointment_b
-    )
+    response_b = client.post(f"/api/v1/public/salon/{salon_b_slug}/appointments", json=appointment_b)
     assert response_b.status_code == status.HTTP_201_CREATED
     customer_b_id = response_b.json()["customer"]["id"]
 
@@ -716,9 +657,7 @@ def test_same_phone_different_salons(client, test_db):
     # ============================================
     from app.models import Customer
 
-    customers = test_db.query(Customer).filter(
-        Customer.phone == "(41) 94444-3333"
-    ).all()
+    customers = test_db.query(Customer).filter(Customer.phone == "(41) 94444-3333").all()
 
     assert len(customers) == 2  # ✅ 2 clientes
 
@@ -728,12 +667,8 @@ def test_same_phone_different_salons(client, test_db):
     assert salon_b_id in salon_ids
 
     # Verificar que cada cliente pertence ao salão correto
-    customer_a = test_db.query(Customer).filter(
-        Customer.id == customer_a_id
-    ).first()
-    customer_b = test_db.query(Customer).filter(
-        Customer.id == customer_b_id
-    ).first()
+    customer_a = test_db.query(Customer).filter(Customer.id == customer_a_id).first()
+    customer_b = test_db.query(Customer).filter(Customer.id == customer_b_id).first()
 
     assert customer_a.salon_id == setup_a["salon_id"]
     assert customer_b.salon_id == salon_b_id
@@ -743,26 +678,29 @@ def test_same_phone_different_salons(client, test_db):
 # GRUPO 6: CRUD VIA ENDPOINTS AUTENTICADOS
 # ============================================
 
+
 def _setup_auth(client):
     """Helper: registra salão, faz login, retorna headers + IDs."""
     import uuid
+
     uid = str(uuid.uuid4())[:8]
     email = f"owner-{uid}@test.com"
     phone_digits = str(abs(hash(uid)))[:4].zfill(4)
 
-    reg = client.post("/api/v1/auth/register", json={
-        "email": email,
-        "name": "Owner Test",
-        "password": "senha12345678",
-        "salon_name": f"Salão {uid}",
-        "salon_address": "Rua Teste, 1",
-        "salon_phone": f"(41) 99999-{phone_digits}"
-    })
+    reg = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": email,
+            "name": "Owner Test",
+            "password": "senha12345678",
+            "salon_name": f"Salão {uid}",
+            "salon_address": "Rua Teste, 1",
+            "salon_phone": f"(41) 99999-{phone_digits}",
+        },
+    )
     assert reg.status_code == status.HTTP_201_CREATED
 
-    login = client.post("/api/v1/auth/login", json={
-        "email": email, "password": "senha12345678"
-    })
+    login = client.post("/api/v1/auth/login", json={"email": email, "password": "senha12345678"})
     token = login.cookies["access_token"]
     return {
         "headers": {"Authorization": f"Bearer {token}"},
@@ -774,10 +712,9 @@ def _setup_auth(client):
 def test_create_customer_via_endpoint(client, test_db):
     """POST /customers - happy path"""
     auth = _setup_auth(client)
-    resp = client.post("/api/v1/customers/", json={
-        "name": "Maria Silva",
-        "phone": "(41) 98765-4321"
-    }, headers=auth["headers"])
+    resp = client.post(
+        "/api/v1/customers/", json={"name": "Maria Silva", "phone": "(41) 98765-4321"}, headers=auth["headers"]
+    )
 
     assert resp.status_code == status.HTTP_201_CREATED
     data = resp.json()
@@ -969,11 +906,7 @@ def test_list_customers_pagination_pages(client, test_db):
 
     # Criar 3 clientes
     for i in range(3):
-        client.post(
-            "/api/v1/customers/",
-            json={"name": f"Pag Test {i}", "phone": f"(41) 98000-{i:04d}"},
-            headers=h
-        )
+        client.post("/api/v1/customers/", json={"name": f"Pag Test {i}", "phone": f"(41) 98000-{i:04d}"}, headers=h)
 
     # Página 1 com page_size=2
     resp1 = client.get("/api/v1/customers/?page=1&page_size=2", headers=h)
@@ -991,3 +924,138 @@ def test_list_customers_pagination_pages(client, test_db):
     ids1 = {c["id"] for c in data1["data"]}
     ids2 = {c["id"] for c in data2["data"]}
     assert ids1.isdisjoint(ids2)
+
+
+# ============================================
+# TESTES DE BUSCA (SEARCH)
+# ============================================
+
+
+def test_search_customers_by_name(client, test_db):
+    """GET /customers/?search=silva retorna clientes cujo nome contém 'silva' (case-insensitive)."""
+    auth = _setup_auth(client)
+    h = auth["headers"]
+
+    client.post("/api/v1/customers/", json={"name": "João Silva", "phone": "(41) 91111-1111"}, headers=h)
+    client.post("/api/v1/customers/", json={"name": "Maria Santos", "phone": "(41) 92222-2222"}, headers=h)
+    client.post("/api/v1/customers/", json={"name": "Ana Silva Souza", "phone": "(41) 93333-3333"}, headers=h)
+
+    resp = client.get("/api/v1/customers/?search=silva", headers=h)
+    assert resp.status_code == status.HTTP_200_OK
+    data = resp.json()
+    assert data["metadata"]["total"] == 2
+    assert len(data["data"]) == 2
+    names = {c["name"] for c in data["data"]}
+    assert names == {"João Silva", "Ana Silva Souza"}
+
+
+def test_search_customers_by_phone(client, test_db):
+    """GET /customers/?search=91111 retorna clientes cujo telefone contém '91111'."""
+    auth = _setup_auth(client)
+    h = auth["headers"]
+
+    client.post("/api/v1/customers/", json={"name": "Cliente A", "phone": "(41) 91111-1111"}, headers=h)
+    client.post("/api/v1/customers/", json={"name": "Cliente B", "phone": "(41) 92222-2222"}, headers=h)
+
+    resp = client.get("/api/v1/customers/?search=91111", headers=h)
+    assert resp.status_code == status.HTTP_200_OK
+    data = resp.json()
+    assert data["metadata"]["total"] == 1
+    assert data["data"][0]["name"] == "Cliente A"
+
+
+def test_search_customers_by_email(client, test_db):
+    """GET /customers/?search=joao@ retorna clientes cujo email contém 'joao@'."""
+    auth = _setup_auth(client)
+    h = auth["headers"]
+
+    client.post(
+        "/api/v1/customers/", json={"name": "João", "phone": "(41) 91111-1111", "email": "joao@email.com"}, headers=h
+    )
+    client.post(
+        "/api/v1/customers/", json={"name": "Maria", "phone": "(41) 92222-2222", "email": "maria@email.com"}, headers=h
+    )
+
+    resp = client.get("/api/v1/customers/?search=joao@", headers=h)
+    assert resp.status_code == status.HTTP_200_OK
+    data = resp.json()
+    assert data["metadata"]["total"] == 1
+    assert data["data"][0]["name"] == "João"
+
+
+def test_search_customers_case_insensitive(client, test_db):
+    """Busca deve ser case-insensitive."""
+    auth = _setup_auth(client)
+    h = auth["headers"]
+
+    client.post("/api/v1/customers/", json={"name": "João SILVA", "phone": "(41) 91111-1111"}, headers=h)
+
+    resp = client.get("/api/v1/customers/?search=silva", headers=h)
+    assert resp.status_code == status.HTTP_200_OK
+    assert resp.json()["metadata"]["total"] == 1
+
+    resp2 = client.get("/api/v1/customers/?search=SILVA", headers=h)
+    assert resp2.status_code == status.HTTP_200_OK
+    assert resp2.json()["metadata"]["total"] == 1
+
+
+def test_search_customers_with_include_inactive(client, test_db):
+    """Busca funciona combinada com include_inactive."""
+    auth = _setup_auth(client)
+    h = auth["headers"]
+
+    client.post("/api/v1/customers/", json={"name": "Silva Ativo", "phone": "(41) 91111-1111"}, headers=h)
+    r2 = client.post("/api/v1/customers/", json={"name": "Silva Inativo", "phone": "(41) 92222-2222"}, headers=h)
+    cid = r2.json()["id"]
+    client.patch(f"/api/v1/customers/{cid}/deactivate", headers=h)
+
+    # Sem include_inactive: apenas ativos
+    resp = client.get("/api/v1/customers/?search=silva", headers=h)
+    assert resp.json()["metadata"]["total"] == 1
+    assert resp.json()["data"][0]["name"] == "Silva Ativo"
+
+    # Com include_inactive: todos
+    resp2 = client.get("/api/v1/customers/?search=silva&include_inactive=true", headers=h)
+    assert resp2.json()["metadata"]["total"] == 2
+
+
+def test_search_customers_with_pagination(client, test_db):
+    """Busca funciona com paginação e metadata.total reflete contagem filtrada."""
+    auth = _setup_auth(client)
+    h = auth["headers"]
+
+    for i in range(5):
+        client.post("/api/v1/customers/", json={"name": f"Silva {i}", "phone": f"(41) 9{i:04d}-0000"}, headers=h)
+    client.post("/api/v1/customers/", json={"name": "Outro Nome", "phone": "(41) 99999-9999"}, headers=h)
+
+    resp = client.get("/api/v1/customers/?search=silva&page=1&page_size=2", headers=h)
+    data = resp.json()
+    assert data["metadata"]["total"] == 5
+    assert data["metadata"]["total_pages"] == 3
+    assert len(data["data"]) == 2
+
+
+def test_search_customers_no_results(client, test_db):
+    """Busca sem resultados retorna lista vazia com total 0."""
+    auth = _setup_auth(client)
+    h = auth["headers"]
+
+    client.post("/api/v1/customers/", json={"name": "João", "phone": "(41) 91111-1111"}, headers=h)
+
+    resp = client.get("/api/v1/customers/?search=inexistente", headers=h)
+    data = resp.json()
+    assert data["metadata"]["total"] == 0
+    assert len(data["data"]) == 0
+
+
+def test_search_customers_without_search_param(client, test_db):
+    """Sem parâmetro search, comportamento permanece inalterado."""
+    auth = _setup_auth(client)
+    h = auth["headers"]
+
+    client.post("/api/v1/customers/", json={"name": "João", "phone": "(41) 91111-1111"}, headers=h)
+    client.post("/api/v1/customers/", json={"name": "Maria", "phone": "(41) 92222-2222"}, headers=h)
+
+    resp = client.get("/api/v1/customers/", headers=h)
+    assert resp.json()["metadata"]["total"] == 2
+    assert len(resp.json()["data"]) == 2
